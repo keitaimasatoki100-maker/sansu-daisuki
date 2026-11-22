@@ -381,6 +381,10 @@
         key = `word_${problem.ans}_${problem.text.length}`;
       } else if (problem.op === '分数') {
         key = `frac_${problem.key || problem.text}`;
+      } else if (problem.op === '虫食い算') {
+        key = `mv_${problem.key || problem.text}`;
+      } else if (problem.op === '小数') {
+        key = `dec_${problem.key || problem.text}`;
       } else if (problem.op === 'がい数') {
         if (problem.answerType === 'approx_range') {
           key = `approx_range_${problem.ans1}_${problem.ans2}`;
@@ -607,6 +611,95 @@
       return { op: '分数', answerType: 'integer', text, ans, n1: 0, n2: 0, key: text, writePanel: true };
     };
 
+    // ===== 虫食い算ブロック用 問題生成 =====
+    const MV_ITEMS = [['あめ', 'こ'], ['シール', 'まい'], ['ビーだま', 'こ'], ['えんぴつ', '本'], ['おりがみ', 'まい'], ['りんご', 'こ'], ['カード', 'まい']];
+    const mvEq = (form, S, a, c) => ({
+      add1: `${S} + ${a} = ${c}`, add2: `${a} + ${S} = ${c}`,
+      sub1: `${S} − ${a} = ${c}`, sub2: `${a} − ${S} = ${c}`,
+      mul1: `${S} × ${a} = ${c}`, mul2: `${a} × ${S} = ${c}`,
+      div1: `${S} ÷ ${a} = ${c}`, div2: `${a} ÷ ${S} = ${c}`
+    }[form]);
+    const mvSol = (form, a, c) => ({
+      add1: c - a, add2: c - a, sub1: c + a, sub2: a - c,
+      mul1: c / a, mul2: c / a, div1: c * a, div2: a / c
+    }[form]);
+    // lv: 1=たし・ひき(小さい数) 3=X(大きい数) 4=文章問題用
+    const mvNums = (form, lv) => {
+      let a, x, c;
+      if (form === 'add1' || form === 'add2') {
+        if (lv === 1) { x = rInt(1, 9); a = rInt(1, 9); }
+        else if (lv === 3) { x = rInt(10, 80); a = rInt(5, 50); }
+        else { x = rInt(3, 30); a = rInt(2, 25); }
+        c = x + a;
+      } else if (form === 'sub1') {
+        if (lv === 1) { c = rInt(1, 9); a = rInt(1, 9); }
+        else if (lv === 3) { c = rInt(5, 60); a = rInt(5, 50); }
+        else { c = rInt(2, 30); a = rInt(2, 25); }
+        x = c + a;
+      } else if (form === 'sub2') {
+        if (lv === 1) { a = rInt(2, 12); x = rInt(1, a - 1); }
+        else if (lv === 3) { a = rInt(20, 99); x = rInt(5, a - 5); }
+        else { a = rInt(8, 40); x = rInt(2, a - 2); }
+        c = a - x;
+      } else if (form === 'mul1' || form === 'mul2') {
+        a = rInt(2, 9); x = lv === 3 ? rInt(11, 30) : rInt(2, 9); c = a * x;
+      } else if (form === 'div1') {
+        a = rInt(2, 9); c = lv === 3 ? rInt(5, 30) : rInt(2, 9); x = a * c;
+      } else {
+        x = rInt(2, 9); c = lv === 3 ? rInt(5, 15) : rInt(2, 9); a = c * x;
+      }
+      return { a, c, x };
+    };
+
+    const generateMissingProblem = (level) => {
+      // ---------- レベル1〜3: □やXにあてはまる数 ----------
+      if (level <= 3) {
+        const forms = level === 1 ? ['add1', 'add2', 'sub1', 'sub2']
+          : level === 2 ? ['mul1', 'mul2', 'div1', 'div2']
+          : ['add1', 'add2', 'sub1', 'sub2', 'mul1', 'mul2', 'div1', 'div2'];
+        const S = level === 3 ? 'X' : '□';
+        const form = rPick(forms);
+        const { a, c, x } = mvNums(form, level);
+        const eq = mvEq(form, S, a, c);
+        return { op: '虫食い算', answerType: 'integer', text: `${S} に あてはまる 数を こたえましょう。`, eq, sym: S, ans: x, n1: 0, n2: 0, key: eq, recText: eq, writePanel: true, form, mvA: a, mvC: c };
+      }
+
+      // ---------- レベル4・5: □やXを使った文章問題 ----------
+      const story = rPick(['add', 'sub1', 'sub2', 'mul', 'div1', 'div2']);
+      const S = Math.random() < 0.5 ? '□' : 'X';
+      const [item, u] = rPick(MV_ITEMS);
+      const form = story === 'add' ? rPick(['add1', 'add2']) : story === 'mul' ? rPick(['mul1', 'mul2']) : story;
+      const { a, c, x } = mvNums(form, 4);
+      const bodies = {
+        add: `${item}を いくつか もっていました。あとから ${a}${u} もらったので、ぜんぶで ${c}${u}に なりました。\nはじめに もっていた 数を ${S}${u} と します。`,
+        sub1: `${item}が いくつか ありました。${a}${u} つかったら、のこりは ${c}${u}に なりました。\nはじめに あった 数を ${S}${u} と します。`,
+        sub2: `${item}が ${a}${u} ありました。いくつか ともだちに あげたら、のこりは ${c}${u}に なりました。\nあげた 数を ${S}${u} と します。`,
+        mul: `1ふくろに ${item}を ${a}${u}ずつ 入れた ふくろが いくつか あります。ぜんぶで ${c}${u}です。\nふくろの 数を ${S}ふくろ と します。`,
+        div1: `${item}を いくつか もっていました。${a}人で 同じ 数ずつ 分けたら、1人分は ${c}${u}に なりました。\nはじめに もっていた 数を ${S}${u} と します。`,
+        div2: `${a}${u}の ${item}を 何人かで 同じ 数ずつ 分けたら、1人分は ${c}${u}に なりました。\n人数を ${S}人 と します。`
+      };
+      const body = bodies[story];
+
+      if (level === 5) {
+        const text = `${body}\n${S} に あてはまる 数を もとめましょう。`;
+        return { op: '虫食い算', answerType: 'integer', text, sym: S, ans: x, n1: 0, n2: 0, key: text, recText: text.replace(/\n/g, ' '), writePanel: true, form, mvA: a, mvC: c };
+      }
+
+      // レベル4: 答えをもとめる式を選ぶ
+      const text = `${body}\n${S} を もとめる 式は どれですか？`;
+      const correctEq = mvEq(form, S, a, c);
+      const classes = [['add1', 'add2'], ['sub1'], ['sub2'], ['mul1', 'mul2'], ['div1'], ['div2']];
+      const wrong = [];
+      rShuffle(classes).forEach(cls => {
+        const f = rPick(cls);
+        if (wrong.length < 3 && mvSol(f, a, c) !== x) wrong.push(mvEq(f, S, a, c));
+      });
+      const raws = [{ kind: 'text', label: correctEq, correct: true }, ...wrong.map(l => ({ kind: 'text', label: l, correct: false }))];
+      const options = rShuffle(raws).map((o, i) => ({ ...o, id: FR_LABELS[i] }));
+      const cor = options.find(o => o.correct);
+      return { op: '虫食い算', answerType: 'choice', text, sym: S, options, correctIds: [cor.id], answerText: `${cor.id}　${cor.label}`, optionCols: 2, n1: 0, n2: 0, key: text, recText: text.replace(/\n/g, ' '), form, mvA: a, mvC: c };
+    };
+
     const generateSingleProblemLocal = (type, level) => {
       let n1, n2, ans;
       switch (type) {
@@ -818,7 +911,7 @@
               () => { const b = Math.floor(Math.random() * 8) + 2; const ans_ = Math.floor(Math.random() * 30) + 10; return { text: `${ans_ * b}円を もって 買い物に 行き、1こ ${b}円の おかしを 買えるだけ 買います。\nおかしは 何こ 買えますか？`, ans: ans_, equation: `${ans_ * b} ÷ ${b} = ${ans_}` }; },
               () => { const b = Math.floor(Math.random() * 8) + 2; const ans_ = Math.floor(Math.random() * 20) + 10; return { text: `${ans_ * b}この ボールを、1はこに ${b}こずつ 入れていきます。\nはこは ぜんぶで 何こ できますか？`, ans: ans_, equation: `${ans_ * b} ÷ ${b} = ${ans_}` }; },
               () => { const a = Math.floor(Math.random() * 50) + 100; const b = Math.floor(Math.random() * 50) + 100; return { text: `長さが ${a}cmの リボンと、長さが ${b}cmの リボンが あります。\n2つの リボンの 長さを あわせると、何cmに なりますか？`, ans: a + b, equation: `${a} + ${b} = ${a + b}` }; },
-              () => { const b = Math.floor(Math.random() * 8) + 2; const ans_ = Math.floor(Math.random() * 40) + 10; return { text: `おかしが ${ans_ * b}こ あります。\nこれを ${b}この ふくろに 同じ 数ずつ 分けて 入れます。\n1つの ふくろに 何こ 入りますか？`, ans: ans_, equation: `${ans_ * b} ÷ ${b} = ${ans_}` }; }
+              () => { const b = Math.floor(Math.random() * 8) + 2; const ans_ = Math.floor(Math.random() * 40) + 10; return { text: `おかしが ${ans_ * b}こ あります。\nこれを ${b}ふくろに 同じ 数ずつ 分けて 入れます。\n1つの ふくろに 何こ 入りますか？`, ans: ans_, equation: `${ans_ * b} ÷ ${b} = ${ans_}` }; }
             ];
             const p = templates[Math.floor(Math.random() * templates.length)](); text = p.text; ans = p.ans; equation = p.equation;
           }
@@ -830,6 +923,7 @@
           let n1 = 0;
           let answerType = 'integer';
           let ans1 = 0, ans2 = 0;
+          let roundPow = 0;
           
           let actualLevel = level;
           if (level === 5) actualLevel = Math.floor(Math.random() * 4) + 1;
@@ -852,13 +946,13 @@
             const digits = Math.floor(Math.random() * 3) + 3;
             n1 = getNum(digits);
             if (digits === 3) {
-              ans = Math.round(n1 / 100) * 100;
+              ans = Math.round(n1 / 100) * 100; roundPow = 100;
               text = `${n1}の 十の位を 四捨五入して、\n約何百と あらわしましょう。`;
             } else if (digits === 4) {
-              ans = Math.round(n1 / 1000) * 1000;
+              ans = Math.round(n1 / 1000) * 1000; roundPow = 1000;
               text = `${n1}の 百の位を 四捨五入して、\n約何千と あらわしましょう。`;
             } else {
-              ans = Math.round(n1 / 10000) * 10000;
+              ans = Math.round(n1 / 10000) * 10000; roundPow = 10000;
               text = `${n1}の 千の位を 四捨五入して、\n約何万と あらわしましょう。`;
             }
           } else if (actualLevel === 2) {
@@ -867,14 +961,14 @@
             if (digits > 5) digits = 5;
             n1 = getNum(digits);
             const power = Math.pow(10, targetDigit);
-            ans = Math.round(n1 / power) * power;
+            ans = Math.round(n1 / power) * power; roundPow = power;
             const placeName = targetDigit === 1 ? '十' : targetDigit === 2 ? '百' : '千';
             text = `四捨五入して、\n${placeName}の位までの がい数に しましょう。\n\n${n1}`;
           } else if (actualLevel === 3) {
             const digits = Math.floor(Math.random() * 3) + 3;
             n1 = getNum(digits);
             const power = Math.pow(10, digits - 2);
-            ans = Math.round(n1 / power) * power;
+            ans = Math.round(n1 / power) * power; roundPow = power;
             text = `四捨五入して、\n上から2けたの がい数に しましょう。\n\n${n1}`;
           } else if (actualLevel === 4) {
             answerType = 'approx_range';
@@ -896,7 +990,7 @@
             text = `四捨五入して、${placeName}の位までの がい数にした時、\n${targetVal} になる 整数は、\n何以上、何未満ですか。`;
           }
           
-          return { op: 'がい数', text, ans, ans1, ans2, n1, n2: 0, answerType };
+          return { op: 'がい数', text, ans, ans1, ans2, n1, n2: 0, answerType, roundPow };
         }
         case 'arith': {
           const t = ['add', 'sub', 'mul', 'div'][Math.floor(Math.random() * 4)];
@@ -904,6 +998,10 @@
         }
         case 'fraction':
           return generateFractionProblem(level);
+        case 'missing':
+          return generateMissingProblem(level);
+        case 'decimal':
+          return generateDecimalProblem(level);
         default:
           return { n1: 1, n2: 1, op: '+', ans: 2 };
       }
@@ -915,7 +1013,7 @@
       p.op, p.text, p.n1, p.n2, p.ans, p.rem,
       p.ans1, p.ans2, p.ansNum, p.ansDen, p.ansInt,
       p.ansCm, p.ansMm, p.missingIndex, p.labels,
-      p.h1, p.m1, p.h2, p.m2, p.answerType
+      p.h1, p.m1, p.h2, p.m2, p.answerType, p.eq
     ]);
 
     // 【フリーズ修正】
@@ -960,6 +1058,322 @@
         </React.Fragment>
       );
     };
+
+    // ===== 小数ブロック用 問題生成(学習指導要領: 小3〜小5の小数) =====
+    const DC_KANA = ['れい', 'いち', 'に', 'さん', 'よん', 'ご', 'ろく', 'なな', 'はち', 'きゅう'];
+    const DC_PLACE = ['一の位', '⟦1|10⟧の位', '⟦1|100⟧の位', '⟦1|1000⟧の位'];
+    const dcStr = (n, k) => (n / Math.pow(10, k)).toFixed(k);   // 整数nをk桁の小数文字列に (14,1 → "1.4")
+    const dcNum = (n, k) => Number(dcStr(n, k));
+    const dcTrim = (n, k) => String(dcNum(n, k));               // 450,2 → "4.5"
+    const dcFinish = (o) => ({
+      op: '小数', n1: 0, n2: 0, ...o,
+      key: o.key || ((o.eq ? o.eq + '|' : '') + o.text),
+      recText: o.recText || (o.eq ? o.eq : o.text.replace(/\n/g, ' '))
+    });
+    const dcUniq = (correct, cands, n) => {
+      const out = []; const seen = new Set([correct]);
+      cands.forEach(c => { if (out.length < n && !seen.has(c)) { seen.add(c); out.push(c); } });
+      return out;
+    };
+    const dcChoice = (base, correct, wrongs, cols) => {
+      const raws = [{ kind: 'text', label: correct, correct: true }, ...wrongs.map(l => ({ kind: 'text', label: l, correct: false }))];
+      const options = rShuffle(raws).map((o, i) => ({ ...o, id: FR_LABELS[i] }));
+      const cor = options.find(o => o.correct);
+      return dcFinish({ ...base, answerType: 'choice', options, correctIds: [cor.id], answerText: `${cor.id}　${cor.label}`, optionCols: cols || 2 });
+    };
+    // 数直線の矢印(ア〜エ)から正しいものを選ぶ問題
+    const dcArrowChoice = (base, line, targetIdx, pool) => {
+      const set = new Set([targetIdx]);
+      while (set.size < 4) set.add(rPick(pool));
+      const idxs = [...set].sort((a, b) => a - b);
+      const letters = idxs.map((_, k) => FR_LABELS[k]);
+      const options = idxs.map((ix, k) => ({ kind: 'text', label: '', correct: ix === targetIdx, id: letters[k] }));
+      const cor = options.find(o => o.correct);
+      return dcFinish({
+        ...base, answerType: 'choice', options, correctIds: [cor.id], answerText: cor.id, optionCols: 4,
+        line: { ...line, arrows: idxs.map((ix, k) => ({ i: ix, label: letters[k] })) }
+      });
+    };
+    const DC_FRACS = [[1, 10], [3, 10], [7, 10], [9, 10], [1, 2], [1, 5], [2, 5], [3, 5], [4, 5], [1, 4], [3, 4], [7, 20], [3, 20], [9, 20], [1, 25], [2, 25], [3, 25], [4, 25]];
+    const dcFracLabel = (n, d) => `⟦${n}|${d}⟧`;
+
+    const generateDecimalProblem = (level) => {
+      // ---------- レベル1: 小数の意味と表し方(小3) ----------
+      if (level === 1) {
+        const v = rPick(['count', 'count', 'count2', 'arrowRead', 'arrowRead', 'arrowPlace', 'arrowPlace', 'compare', 'compare', 'compare']);
+        if (v === 'words') {
+          const w = rInt(1, 3), t = rInt(1, 9);
+          const text = rPick([0, 1]) === 0
+            ? `1Lのますにいっぱいと、あと⟦${t}|10⟧L入った水のかさは、何Lですか。小数で答えましょう。`
+            : `ひもが${w}mと、あと⟦${t}|10⟧mあります。ぜんぶで何mですか。小数で答えましょう。`.replace('ひもが', 'ひもが');
+          const w2 = text.startsWith('1Lのます') ? 1 : w;
+          return dcFinish({ answerType: 'decimal', text, ans: dcNum(w2 * 10 + t, 1), hint: `⟦${t}|10⟧は0.1が${t}こ分だから0.${t}。\n${w2}と0.${t}をあわせよう。` });
+        }
+        if (v === 'read') {
+          const w = rInt(0, 9), t = rInt(1, 9);
+          const K = DC_KANA;
+          const correct = `${K[w]}てん${K[t]}`;
+          const wrongs = dcUniq(correct, rShuffle([`${K[t]}てん${K[w]}`, `${K[w]}てん${K[(t % 9) + 1]}`, `${K[(w + 1) % 10]}てん${K[t]}`, `${K[w]}${K[t]}`, `${K[t]}${K[w]}てん`, `${K[(w + 2) % 10]}てん${K[(t % 9) + 1]}`]), 3);
+          return dcChoice({ text: `${dcStr(w * 10 + t, 1)}の読み方を選びましょう。`, hint: '小数点「.」は「てん」と読むよ。\n左の数→てん→右の数の順に読もう。' }, correct, wrongs, 2);
+        }
+        if (v === 'count' || v === 'count2') {
+          let n; do { n = rInt(3, 29); } while (n % 10 === 0);
+          if (v === 'count') {
+            return dcFinish({ answerType: 'decimal', text: `0.1を${n}こ集めた数はいくつですか。`, ans: dcNum(n, 1), hint: n < 10 ? `0.1が${n}こだよ。` : `0.1が10こで1。\n${n}こは10この${Math.floor(n / 10)}つ分と、あと${n % 10}こ。` });
+          }
+          return dcFinish({ answerType: 'integer', text: `${dcStr(n, 1)}は、0.1を何こ集めた数ですか。`, ans: n, hint: `0.1が10こで1。\n${dcStr(n, 1)}の一の位と、小数点の右の数を見よう。` });
+        }
+        if (v === 'arrowRead') {
+          let t; do { t = rInt(1, 19); } while (t === 10);
+          return dcFinish({
+            answerType: 'decimal', text: '数直線の↓が表す数を、小数で答えましょう。', ans: dcNum(t, 1),
+            line: { n: 20, tallEvery: 5, labels: { 0: '0', 10: '1', 20: '2' }, arrows: [{ i: t, label: '？' }] },
+            hint: t < 10 ? `0と1の間は10等分。1目もりは0.1だよ。\n0から${t}目もり目。` : `1と2の間は10等分。1目もりは0.1だよ。\n1から${t - 10}目もり目。`
+          });
+        }
+        if (v === 'arrowPlace') {
+          const pool = []; for (let i = 1; i <= 19; i++) if (i !== 10) pool.push(i);
+          const t = rPick(pool);
+          return dcArrowChoice({ text: `数直線で、${dcStr(t, 1)}を表す↓はどれですか。`, hint: `1目もりは0.1。\n${dcStr(t, 1)}は0.1が${t}こ分の位置だよ。` }, { n: 20, tallEvery: 5, labels: { 0: '0', 10: '1', 20: '2' } }, t, pool);
+        }
+        // 大小比べ: 桁数のちがう2つ (例: 1.6 と 1.61)
+        const a1 = rInt(1, 29); let hb, guard = 0;
+        do { hb = a1 * 10 + rPick([-9, -8, -7, -5, -3, -2, -1, 1, 2, 3, 5, 7, 8, 9]); } while ((hb < 1 || hb % 10 === 0) && guard++ < 50);
+        if (hb < 1 || hb % 10 === 0) hb = a1 * 10 + 1;
+        const aH = a1 * 10;
+        const sA = dcStr(a1, 1), sB = dcStr(hb, 2);
+        const flip = rPick([0, 1]) === 0;
+        const L = flip ? sA : sB, R = flip ? sB : sA, lH = flip ? aH : hb, rH = flip ? hb : aH;
+        return dcChoice({ text: `${L}と${R}では、どちらが大きいですか。不等号(＞、＜)を使って表しましょう。`, eq: `${L} □ ${R}`, hint: `${sA}は${sA}0と同じ。\n${sA}0と${sB}を、大きい位から順にくらべよう。` }, lH > rH ? '＞' : '＜', [lH > rH ? '＜' : '＞'], 2);
+      }
+
+      // ---------- レベル2: 小数のたし算・ひき算(小3) ----------
+      if (level === 2) {
+        const v = rPick(['calc', 'calc', 'calc', 'calc', 'int', 'int']);
+        if (v === 'think') {
+          let a, b, eq, ans, hint;
+          if (rPick([0, 1, 2]) < 2) {
+            a = rInt(2, 9); b = rInt(2, 9); eq = `${dcStr(a, 1)} + ${dcStr(b, 1)}`; ans = a + b;
+            hint = `${dcStr(a, 1)} は 0.1 が ${a}こ、 ${dcStr(b, 1)} は 0.1 が ${b}こ。\nあわせて (${a} + ${b}) こ分 だよ。`;
+          } else {
+            a = rInt(11, 19); b = rInt(2, 9); eq = `${dcStr(a, 1)} − ${dcStr(b, 1)}`; ans = a - b;
+            hint = `${dcStr(a, 1)} は 0.1 が ${a}こ、 ${dcStr(b, 1)} は 0.1 が ${b}こ。\nのこりは (${a} − ${b}) こ分 だよ。`;
+          }
+          return dcFinish({ answerType: 'decimal', text: `${eq}＝？`, eq: `${eq} =`, ans: ans / 10, hint: hint + `\n答えは0.1が${ans}こ分だから ${dcStr(ans, 1)}。`, recText: eq });
+        }
+        if (v === 'calc') {
+          let a, b, isAdd = rPick([0, 1]) === 0;
+          if (isAdd) { do { a = rInt(11, 99); b = rInt(11, 99); } while (a % 10 === 0 || b % 10 === 0 || !((a % 10) + (b % 10) >= 10 || Math.random() < 0.25)); }
+          else { do { a = rInt(21, 99); b = rInt(11, a - 1); } while (a % 10 === 0 || b % 10 === 0 || !(a % 10 < b % 10 || Math.random() < 0.25)); }
+          const A = dcStr(a, 1), B = dcStr(b, 1), sym = isAdd ? '+' : '−';
+          const hint = isAdd
+            ? `小数点を たてに そろえて、 右の 位から 計算。\n⟦1|10⟧の位: ${a % 10} + ${b % 10} = ${(a % 10) + (b % 10)}${(a % 10) + (b % 10) >= 10 ? ' → 一の位へ 1 くり上げる' : ''}`
+            : `小数点を たてに そろえて、 右の 位から 計算。\n⟦1|10⟧の位: ${a % 10 < b % 10 ? `${a % 10} から ${b % 10} は ひけない → 一の位から 1 かりる (${(a % 10) + 10} − ${b % 10})` : `${a % 10} − ${b % 10}`}`;
+          const ans2 = dcNum(isAdd ? a + b : a - b, 1);
+          if (rPick([0, 1]) === 0) {   // 筆算をあらかじめ書かない(自分で筆算を書く)
+            return dcFinish({ answerType: 'decimal', text: `${A} ${sym} ${B} ＝ ？\n筆算で 計算しましょう。`, ans: ans2, writePanel: true, hint, recText: `${A} ${sym} ${B}` });
+          }
+          return dcFinish({ answerType: 'decimal', text: '筆算で 計算しましょう。', eq: `${A} ${sym} ${B} =`, ans: ans2, vert: { a: A, b: B, sym }, writePanel: true, hint });
+        }
+        // 整数との計算
+        const n = rInt(2, 9); let d;
+        const mode = rPick(['sub', 'sub', 'add', 'add2']);
+        if (mode === 'sub') { do { d = rPick([0, 1, 2]) < 2 ? rInt(1, 9) : rInt(11, n * 10 - 1); } while (d % 10 === 0 || d >= n * 10); }
+        else { d = rPick([0, 1, 2]) < 2 ? rInt(1, 9) : rInt(11, 39); if (d % 10 === 0) d += 1; }
+        const D = dcStr(d, 1);
+        const eq = mode === 'sub' ? `${n} − ${D} =` : mode === 'add' ? `${n} + ${D} =` : `${D} + ${n} =`;
+        const vert = mode === 'sub' ? { a: `${n}`, b: D, sym: '−' } : mode === 'add' ? { a: `${n}`, b: D, sym: '+' } : { a: D, b: `${n}`, sym: '+' };
+        return dcFinish({
+          answerType: 'decimal', ...(rPick([0, 1]) === 0
+            ? { text: `${eq.replace(/ =$/, '')} ＝ ？\n筆算で 計算しましょう。`, recText: eq.replace(/ =$/, '') }
+            : { text: '筆算で 計算しましょう。', eq, vert }),
+          ans: dcNum(mode === 'sub' ? n * 10 - d : n * 10 + d, 1), writePanel: true,
+          hint: `整数の ${n} は、右に 小数点が あると 考えて、\n小数点を たてに そろえて 計算しよう。`
+        });
+      }
+
+      // ---------- レベル3: 小数の仕組みの拡張(小4) ----------
+      if (level === 3) {
+        const v = rPick(['place', 'place', 'count', 'count', 'line', 'line', 'times', 'times', 'times']);
+        if (v === 'place') {
+          const pool = rShuffle([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+          const w = pool.find(x => x !== 0); const rest = pool.filter(x => x !== w).slice(0, 3);
+          const pos = rInt(0, 3); const digit = pos === 0 ? w : rest[pos - 1];
+          const numStr = `${w}.${rest.join('')}`;
+          return dcChoice({ text: `${numStr} の 「${digit}」は 何の 位の 数字ですか。`, hint: '小数点の すぐ右が ⟦1|10⟧の位、 つぎが ⟦1|100⟧の位、\nその つぎが ⟦1|1000⟧の位。 小数点の 左は 一の位 だよ。' }, DC_PLACE[pos], DC_PLACE.filter((_, i) => i !== pos), 2);
+        }
+        if (v === 'count') {
+          const p = rInt(1, 3); let K;
+          do { K = p === 1 ? rInt(11, 99) : p === 2 ? rInt(101, 999) : rInt(1001, 9999); } while (K % 10 === 0);
+          const unit = p === 1 ? '0.1' : p === 2 ? '0.01' : '0.001';
+          return dcFinish({ answerType: 'integer', text: `${dcStr(K, p)} は ${unit} が 何こ分 ですか。`, ans: K, hint: `${unit} が ${Math.pow(10, p)}こ で 1 に なるよ。\n${dcStr(K, p)} を ${Math.pow(10, p)}ばい した 数が こす だよ。` });
+        }
+        if (v === 'line') {
+          const w = rInt(1, 9), tt = rInt(0, 8); const base10 = w * 10 + tt;
+          const m = dcStr(base10, 1), nx = dcStr(base10 + 1, 1);
+          const pool = [1, 2, 3, 4, 6, 7, 8, 9]; const k = rPick(pool);
+          const target = dcStr(base10 * 10 + k, 2);
+          return dcArrowChoice({ text: `${m} と ${nx} の 間を 10等分 した 数直線です。\n「${target}」の 位置を 指している 矢印は どれですか。`, hint: `1目もりは 0.01。\n${m} から ${k}目もり 進んだ 位置 だよ。` }, { n: 10, tallEvery: 5, labels: { 0: m, 10: nx } }, k, pool);
+        }
+        // 10倍・10分の1
+        let K; do { K = rInt(11, 999); } while (K % 10 === 0 && Math.random() < 0.7);
+        const bs = dcTrim(K, 2);
+        const times = rPick([0, 1]) === 0;
+        return dcFinish({
+          answerType: 'decimal',
+          text: times ? `${bs} を 10倍した 数は いくつですか。` : `${bs} を ⟦1|10⟧に した 数は いくつですか。`,
+          ans: times ? Number((K / 10).toFixed(1)) : Number((K / 1000).toFixed(3)),
+          hint: '10倍 すると 小数点が 右へ 1つ、\n⟦1|10⟧に すると 左へ 1つ うつるよ。\n(0が たりない ときは 0 を 入れよう)'
+        });
+      }
+
+      // ---------- レベル4: 100分の1の位までのたし算・ひき算(小4) ----------
+      if (level === 4) {
+        const v = rPick(['calc', 'calc', 'calc', 'calc', 'err', 'fix', 'fix']);
+        if (v === 'calc') {
+          let A, B, ansH, sym;
+          if (rPick([0, 1]) === 0) {
+            let K, t; do { K = rInt(101, 999); t = rInt(11, 99); } while (K % 10 === 0 || t % 10 === 0);
+            const two = dcStr(K, 2), one = dcStr(t, 1);
+            const oneFirst = rPick([0, 1]) === 0;
+            A = oneFirst ? one : two; B = oneFirst ? two : one; ansH = K + t * 10; sym = '+';
+          } else {
+            let H1, t; do { H1 = rInt(301, 999); t = rInt(11, Math.floor(H1 / 10) - 1); } while (H1 % 10 === 0 || t % 10 === 0);
+            if (rPick([0, 1]) === 0) { A = dcStr(H1, 2); B = dcStr(t, 1); ansH = H1 - t * 10; }
+            else {
+              let tA, HB; do { tA = rInt(21, 99); HB = rInt(101, tA * 10 - 1); } while (tA % 10 === 0 || HB % 10 === 0);
+              A = dcStr(tA, 1); B = dcStr(HB, 2); ansH = tA * 10 - HB;
+            }
+            sym = '−';
+          }
+          const one = A.split('.')[1].length === 1 ? A : B;
+          return dcFinish({ answerType: 'decimal', text: '小数点の 位置に 気をつけて、 筆算で 計算しましょう。', eq: `${A} ${sym} ${B} =`, ans: dcNum(ansH, 2), vert: { a: A, b: B, sym }, writePanel: true, hint: `小数点を たてに そろえて、 右の 位から 計算。\n足りない 位は 0 と 考えよう (${one} = ${one}0)。` });
+        }
+        // 間違い探し
+        const w = rInt(1, 9), tt = rInt(1, 9); const At = w * 10 + tt;
+        let Bh; do { Bh = rInt(11, 99); } while (Bh % 10 === 0);
+        const A = dcStr(At, 1), B = dcStr(Bh, 2), wrongStr = dcStr(At + Bh, 2);
+        const stem = `「${A} + ${B}」を 筆算で 計算したら 「${wrongStr}」に なりました。`;
+        const hint = `小数点を たてに そろえて 書こう。\n${A} は ${A}0 と 見て 位を そろえよう。`;
+        if (v === 'err') {
+          return dcChoice({ text: `${stem}\nどこが まちがっていますか。`, hint, eq: `${A} + ${B}`, recText: stem }, '小数点の 位置を そろえず、 右はしを そろえて 計算した', dcUniq('', rShuffle(['くり上がりの 数を たしわすれた', 'ひき算を してしまった', `${A} の 一の位を たしわすれた`, '答えの 小数点を うちわすれた']), 3), 1);
+        }
+        return dcFinish({ answerType: 'decimal', text: `${stem}\nまちがいを なおして、 正しい 答えを もとめましょう。`, eq: `${A} + ${B} =`, ans: dcNum(At * 10 + Bh, 2), vert: { a: A, b: B, sym: '+' }, writePanel: true, hint, recText: stem });
+      }
+
+      // ---------- レベル5: 分数との関係・小数と整数の性質(小5) ----------
+      const v = rPick(['d2f', 'd2f', 'f2d', 'f2d', 'order', 'order', 'div', 'divDec']);
+      if (v === 'd2f') {
+        const [n, d] = rPick(DC_FRACS); const H = n * 100 / d; const ds = dcTrim(H, 2);
+        return dcFinish({
+          answerType: 'fraction_proper', text: `${ds} を 分数に しましょう。\n(約分して、 いちばん かんたんな 分数で こたえよう)`, ansNum: n, ansDen: d,
+          hint: H % 10 === 0 ? `${ds} は 0.1 が ${H / 10}こ分。 0.1 = ⟦1|10⟧ だよ。\nできたら 約分 しよう。` : `${ds} は 0.01 が ${H}こ分。 0.01 = ⟦1|100⟧ だよ。\nできたら 約分 しよう。`
+        });
+      }
+      if (v === 'f2d') {
+        const [n, d] = rPick(DC_FRACS); const H = n * 100 / d; const f = (d === 10 || d === 100) ? 1 : (100 % d === 0 && d > 10 ? 100 / d : 10 / d);
+        return dcFinish({
+          answerType: 'decimal', text: `⟦${n}|${d}⟧ を 小数に しましょう。`, ans: dcNum(H, 2),
+          hint: d === 10 ? `⟦${n}|10⟧ は 0.1 が ${n}こ分 だよ。` : `分母を ${d * f} に しよう。 ${d} を ${f}ばい すると ${d * f}。\n⟦${n}|${d}⟧ = ⟦${n * f}|${d * f}⟧`
+        });
+      }
+      if (v === 'order') {
+        const DECS = [30, 75, 20, 60, 45, 90, 15, 85, 35];
+        let items;
+        do {
+          const ds = rShuffle(DECS).slice(0, 2).map(H => ({ H, label: dcTrim(H, 2) }));
+          const fs = rShuffle(DC_FRACS).slice(0, 2).map(([n, d]) => ({ H: n * 100 / d, label: dcFracLabel(n, d), n, d }));
+          items = rShuffle([...ds, ...fs]);
+        } while (new Set(items.map(x => x.H)).size < 4);
+        const sorted = [...items].sort((a, b) => a.H - b.H);
+        const correct = sorted.map(x => x.label).join(' ＜ ');
+        const wrongs = [];
+        let guard = 0;
+        while (wrongs.length < 3 && guard++ < 100) {
+          const lab = rShuffle(items).map(x => x.label).join(' ＜ ');
+          if (lab !== correct && !wrongs.includes(lab)) wrongs.push(lab);
+        }
+        const fr = items.filter(x => x.n !== undefined);
+        return dcChoice({
+          text: `${items.map(x => x.label).join('、 ')} を\n小さい じゅんに ならべましょう。`,
+          hint: `ぜんぶ 小数に 直して くらべよう。\n${fr.map(x => `${x.label} = ${dcTrim(x.H, 2)}`).join('、 ')}`
+        }, correct, wrongs, 1);
+      }
+      const P = [[1, 2], [1, 4], [3, 4], [1, 5], [2, 5], [3, 5], [4, 5], [3, 2], [5, 2]];
+      const [a, b] = rPick(P); const T = a * 1000 / b; const dec = dcTrim(T / 10, 2);
+      const stem = `${a}Lの ジュースを ${b}人で 等分します。\n1人分は 何Lですか。`;
+      if (v === 'div') {
+        const decInv = String(Number((b / a).toFixed(2))); const decTenth = String(Number((T / 10000).toFixed(4)));
+        const wrongs = dcUniq(`${dec}L と ${dcFracLabel(a, b)}L`, [`${dec}L と ${dcFracLabel(b, a)}L`, `${decInv}L と ${dcFracLabel(a, b)}L`, `${decTenth}L と ${dcFracLabel(b, a)}L`, `${decTenth}L と ${dcFracLabel(a, b)}L`], 3);
+        return dcChoice({ text: `${stem} 小数と 分数の 両方で あらわしましょう。`, hint: `${a} ÷ ${b} の 答えは、 分数で ${dcFracLabel(a, b)}。\n小数は ${a} ÷ ${b} を 計算 しよう。` }, `${dec}L と ${dcFracLabel(a, b)}L`, wrongs, 1);
+      }
+      return dcFinish({ answerType: 'decimal', text: `${stem} 小数で こたえましょう。`, ans: Number(dec), hint: `${a} ÷ ${b} を 計算 しよう。\n${dcFracLabel(a, b)} と 同じ 大きさ だよ。` });
+    };
+
+
+    // ===== 小数ブロック用 表示コンポーネント =====
+    // 数直線(目もり付き)。n=目もりの数、labels={目もり番号:文字}、arrows=[{i:目もり番号, label:文字}]
+    const DecLine = ({ n, tallEvery = 5, labels = {}, arrows = [] }) => {
+      const x0 = 50, x1 = 950, y = 110;
+      const X = (i) => x0 + (x1 - x0) * i / n;
+      return (
+        <svg viewBox="0 0 1000 190" className="w-full max-w-2xl mx-auto my-3 overflow-visible">
+          <line x1={x0 - 25} y1={y} x2={x1 + 25} y2={y} stroke="#374151" strokeWidth="4" strokeLinecap="round" />
+          {Array.from({ length: n + 1 }).map((_, i) => {
+            const labeled = labels[i] !== undefined;
+            const tall = i % tallEvery === 0;
+            const h = labeled ? 18 : tall ? 14 : 8;
+            return (
+              <g key={i}>
+                <line x1={X(i)} y1={y - h} x2={X(i)} y2={y + h} stroke="#374151" strokeWidth={labeled ? 4 : tall ? 3 : 2} strokeLinecap="round" />
+                {labeled && <text x={X(i)} y={y + 58} textAnchor="middle" fontSize="34" fontWeight="bold" fill="#1f2937">{labels[i]}</text>}
+              </g>
+            );
+          })}
+          {arrows.map((a, k) => (
+            <g key={k}>
+              <line x1={X(a.i)} y1={y - 78} x2={X(a.i)} y2={y - 22} stroke="#dc2626" strokeWidth="6" strokeLinecap="round" />
+              <polygon points={`${X(a.i) - 13},${y - 30} ${X(a.i) + 13},${y - 30} ${X(a.i)},${y - 6}`} fill="#dc2626" />
+              <text x={X(a.i)} y={y - 90} textAnchor="middle" fontSize="38" fontWeight="bold" fill="#dc2626">{a.label}</text>
+            </g>
+          ))}
+        </svg>
+      );
+    };
+
+    // 小数の筆算(小数点をたてにそろえて表示)
+    const VerticalDecimal = ({ vert }) => {
+      const { a, b, sym } = vert;
+      const split = (s) => { const [i, f = ''] = String(s).split('.'); return [i, f]; };
+      const [ai, af] = split(a); const [bi, bf] = split(b);
+      const maxI = Math.max(ai.length, bi.length); const maxF = Math.max(af.length, bf.length);
+      const row = (i, f) => {
+        const cells = [];
+        i.padStart(maxI, ' ').split('').forEach((c) => cells.push({ c: c === ' ' ? '' : c, dot: false }));
+        f.padEnd(maxF, ' ').split('').forEach((c, k) => cells.push({ c: c === ' ' ? '' : c, dot: k === 0 && f.length > 0 }));
+        return cells;
+      };
+      const Row = ({ cells, pre }) => (
+        <div className="flex">
+          {cells.map((cell, k) => (
+            <div key={`${pre}-${k}`} className="relative w-8 sm:w-14 md:w-24 flex justify-center leading-none">
+              {cell.dot && <span className="absolute left-0 bottom-0 -translate-x-1/2">.</span>}
+              {cell.c}
+            </div>
+          ))}
+        </div>
+      );
+      return (
+        <div className="text-4xl sm:text-5xl md:text-7xl font-bold text-gray-800 flex flex-col items-end select-none pointer-events-none z-10 w-full pt-24 sm:pt-28 md:pt-32 pr-2 sm:pr-4 md:pr-12">
+          <div className="flex w-full justify-end"><Row cells={row(ai, af)} pre="a" /></div>
+          <div className="relative flex items-center justify-end w-full border-b-[3px] md:border-b-[4px] border-gray-800 pb-2 md:pb-4 mt-2 sm:mt-4 md:mt-6">
+            <div className="absolute left-2 sm:left-6 md:left-10">{sym}</div>
+            <Row cells={row(bi, bf)} pre="b" />
+          </div>
+        </div>
+      );
+    };
+
 
     const FracShape = ({ shape, cuts, filled }) => {
       const stroke = '#374151';
@@ -1008,12 +1422,12 @@
       if (opt.kind === 'shape') return <FracShape shape={opt.shape} cuts={opt.cuts} filled={opt.filled} />;
       if (opt.kind === 'line') return <FracLine d={opt.d} maxV={opt.maxV} k={opt.k} />;
       if (opt.kind === 'frac') return <StackedFrac n={opt.n} d={opt.d} size={compact ? 'sm' : 'md'} />;
-      return <span className="text-2xl font-bold">{opt.label}</span>;
+      return <span className="text-2xl font-bold"><FracText text={opt.label} /></span>;
     };
 
     const FractionChoices = ({ problem, selected = [], onTap, disabled, compact }) => {
       const cols = problem.optionCols || 2;
-      const colClass = cols === 1 ? 'grid-cols-1' : cols === 3 ? 'grid-cols-3' : 'grid-cols-2';
+      const colClass = cols === 1 ? 'grid-cols-1' : cols === 3 ? 'grid-cols-3' : cols === 4 ? 'grid-cols-4' : 'grid-cols-2';
       return (
         <div className={`grid gap-3 ${colClass} w-full`}>
           {problem.options.map(opt => {
@@ -1054,8 +1468,9 @@
 
     const VerticalMath = ({ problem }) => {
       const { n1, n2, op } = problem;
+      if (op === '小数') return problem.vert ? <VerticalDecimal vert={problem.vert} /> : null;
       
-      if (op === '数直線' || op === '長さ' || op === '単位' || op === '文章問題' || op === 'がい数' || op === '時刻と時間' || op === '分数') return null;
+      if (op === '数直線' || op === '長さ' || op === '単位' || op === '文章問題' || op === 'がい数' || op === '時刻と時間' || op === '分数' || op === '虫食い算') return null;
 
       if (op === '÷') {
         const n1Chars = String(n1).split('');
@@ -1266,16 +1681,18 @@
       length: { bg: 'bg-teal-50', text: 'text-teal-700', textL: 'text-teal-500', border: 'border-teal-200', btn: 'bg-teal-400 hover:bg-teal-500 shadow-[0_6px_0_#0f766e] active:translate-y-[6px]', btnC: 'bg-teal-400 hover:bg-teal-500 shadow-[0_6px_0_#0f766e]', btnT: 'bg-emerald-400 hover:bg-emerald-500 shadow-[0_6px_0_#047857]', title: '長さ' },
       unit: { bg: 'bg-cyan-50', text: 'text-cyan-700', textL: 'text-cyan-500', border: 'border-cyan-200', btn: 'bg-cyan-400 hover:bg-cyan-500 shadow-[0_6px_0_#0891b2] active:translate-y-[6px]', btnC: 'bg-cyan-400 hover:bg-cyan-500 shadow-[0_6px_0_#0891b2]', btnT: 'bg-sky-400 hover:bg-sky-500 shadow-[0_6px_0_#0284c7]', title: '単位' },
       clock: { bg: 'bg-lime-50', text: 'text-lime-700', textL: 'text-lime-500', border: 'border-lime-200', btn: 'bg-lime-400 hover:bg-lime-500 shadow-[0_6px_0_#4d7c0f] active:translate-y-[6px]', btnC: 'bg-lime-400 hover:bg-lime-500 shadow-[0_6px_0_#4d7c0f]', btnT: 'bg-green-400 hover:bg-green-500 shadow-[0_6px_0_#15803d]', title: '時刻と時間' },
+      missing: { bg: 'bg-fuchsia-50', text: 'text-fuchsia-700', textL: 'text-fuchsia-500', border: 'border-fuchsia-200', btn: 'bg-fuchsia-400 hover:bg-fuchsia-500 shadow-[0_6px_0_#a21caf] active:translate-y-[6px]', btnC: 'bg-fuchsia-400 hover:bg-fuchsia-500 shadow-[0_6px_0_#a21caf]', btnT: 'bg-pink-400 hover:bg-pink-500 shadow-[0_6px_0_#be185d]', title: '虫食い算' },
       arith: { bg: 'bg-rose-50', text: 'text-rose-700', textL: 'text-rose-500', border: 'border-rose-200', btn: 'bg-rose-400 hover:bg-rose-500 shadow-[0_6px_0_#be123c] active:translate-y-[6px]', btnC: 'bg-rose-400 hover:bg-rose-500 shadow-[0_6px_0_#be123c]', btnT: 'bg-orange-400 hover:bg-orange-500 shadow-[0_6px_0_#c2410c]', title: '四則計算（＋－×÷）' },
+      decimal: { bg: 'bg-amber-50', text: 'text-amber-700', textL: 'text-amber-500', border: 'border-amber-200', btn: 'bg-amber-400 hover:bg-amber-500 shadow-[0_6px_0_#b45309] active:translate-y-[6px]', btnC: 'bg-amber-400 hover:bg-amber-500 shadow-[0_6px_0_#b45309]', btnT: 'bg-yellow-400 hover:bg-yellow-500 shadow-[0_6px_0_#a16207]', title: '小数' },
       fraction: { bg: 'bg-sky-50', text: 'text-sky-700', textL: 'text-sky-500', border: 'border-sky-200', btn: 'bg-sky-400 hover:bg-sky-500 shadow-[0_6px_0_#0369a1] active:translate-y-[6px]', btnC: 'bg-sky-400 hover:bg-sky-500 shadow-[0_6px_0_#0369a1]', btnT: 'bg-cyan-400 hover:bg-cyan-500 shadow-[0_6px_0_#0891b2]', title: '分数' },
       word_problem: { bg: 'bg-indigo-50', text: 'text-indigo-700', textL: 'text-indigo-500', border: 'border-indigo-200', btn: 'bg-indigo-400 hover:bg-indigo-500 shadow-[0_6px_0_#4338ca] active:translate-y-[6px]', btnC: 'bg-indigo-400 hover:bg-indigo-500 shadow-[0_6px_0_#4338ca]', btnT: 'bg-violet-400 hover:bg-violet-500 shadow-[0_6px_0_#5b21b6]', title: '文章問題' }
     }[type] || {});
 
     const HomeView = ({ setType, setView }) => {
-      const [typePoints, setTypePoints] = useState({ add:0, sub:0, mul:0, div:0, number_line:0, length:0, unit:0, word_problem:0, approx:0, clock:0, fraction:0, arith:0 });
+      const [typePoints, setTypePoints] = useState({ add:0, sub:0, mul:0, div:0, number_line:0, length:0, unit:0, word_problem:0, approx:0, clock:0, fraction:0, arith:0, missing:0, decimal:0 });
       const [order, setOrder] = useState(() => {
         const savedOrder = localStorage.getItem('sansu_button_order_v2');
-        const defaultOrder = ['add', 'sub', 'mul', 'div', 'arith', 'clock', 'word_problem', 'length', 'approx', 'number_line', 'unit', 'fraction', 'print'];
+        const defaultOrder = ['add', 'sub', 'mul', 'div', 'arith', 'missing', 'clock', 'word_problem', 'length', 'approx', 'number_line', 'unit', 'fraction', 'decimal', 'print'];
         if (savedOrder) {
           try {
             const parsed = JSON.parse(savedOrder);
@@ -1351,7 +1768,9 @@
           word_problem: calcTypeTotal('word_problem'),
           clock: calcTypeTotal('clock'),
           fraction: calcTypeTotal('fraction'),
-          arith: calcTypeTotal('arith')
+          arith: calcTypeTotal('arith'),
+          missing: calcTypeTotal('missing'),
+          decimal: calcTypeTotal('decimal')
         };
         setTypePoints(pts);
 
@@ -1379,7 +1798,7 @@
         }
       }, []);
 
-      const totalAllPoints = typePoints.add + typePoints.sub + typePoints.mul + typePoints.div + typePoints.approx + typePoints.number_line + typePoints.length + typePoints.unit + typePoints.word_problem + typePoints.clock + typePoints.fraction + typePoints.arith;
+      const totalAllPoints = typePoints.add + typePoints.sub + typePoints.mul + typePoints.div + typePoints.approx + typePoints.number_line + typePoints.length + typePoints.unit + typePoints.word_problem + typePoints.clock + typePoints.fraction + typePoints.arith + typePoints.missing + typePoints.decimal;
 
       const unlockConditions = {
         word_problem: 100,
@@ -1414,13 +1833,13 @@
       };
 
       const handleOmakase = () => {
-        const playableKeys = ['add', 'sub', 'mul', 'div', 'approx', 'number_line', 'length', 'unit', 'clock', 'word_problem', 'fraction', 'arith'].filter(k => isUnlocked(k));
+        const playableKeys = ['add', 'sub', 'mul', 'div', 'approx', 'number_line', 'length', 'unit', 'clock', 'word_problem', 'fraction', 'arith', 'missing', 'decimal'].filter(k => isUnlocked(k));
         if (playableKeys.length === 0) return;
 
         const keyLabels = {
           add: 'たしざん', sub: 'ひき算', mul: 'かけ算', div: 'わり算',
           approx: 'がい数', number_line: '数直線', length: '長さ',
-          unit: '単位', clock: '時刻と時間', word_problem: '文章問題', fraction: '分数', arith: '四則計算（＋－×÷）'
+          unit: '単位', clock: '時刻と時間', word_problem: '文章問題', fraction: '分数', arith: '四則計算（＋－×÷）', missing: '虫食い算', decimal: '小数'
         };
 
         setIsDrumrolling(true);
@@ -1531,7 +1950,9 @@
                   unit: { label: <span><ruby>単位<rt>たんい</rt></ruby></span>, bg: 'bg-cyan-400 hover:bg-cyan-500', shadow: 'shadow-[0_6px_0_#0891b2] active:shadow-[0_0px_0_#0891b2]', iconText: '🔄', iconColor: 'text-cyan-200 group-hover:text-cyan-100', iconSize: 'text-4xl', iconPos: 'right-8' },
                   clock: { label: <span><ruby>時刻<rt>じこく</rt></ruby>と<ruby>時間<rt>じかん</rt></ruby></span>, bg: 'bg-lime-400 hover:bg-lime-500', shadow: 'shadow-[0_6px_0_#4d7c0f] active:shadow-[0_0px_0_#4d7c0f]', iconText: '⏱️', iconColor: 'text-lime-200 group-hover:text-lime-100', iconSize: 'text-4xl', iconPos: 'right-8' },
                   word_problem: { label: <span><ruby>文章問題<rt>ぶんしょうもんだい</rt></ruby></span>, bg: 'bg-indigo-400 hover:bg-indigo-500', shadow: 'shadow-[0_6px_0_#4338ca] active:shadow-[0_0px_0_#4338ca]', iconText: '📖', iconColor: 'text-indigo-200 group-hover:text-indigo-100', iconSize: 'text-4xl', iconPos: 'right-8' },
+                  missing: { label: <span><ruby>虫食<rt>むしく</rt></ruby>い<ruby>算<rt>ざん</rt></ruby></span>, bg: 'bg-fuchsia-400 hover:bg-fuchsia-500', shadow: 'shadow-[0_6px_0_#a21caf] active:shadow-[0_0px_0_#a21caf]', iconText: '🐛', iconColor: 'text-fuchsia-200 group-hover:text-fuchsia-100', iconSize: 'text-4xl', iconPos: 'right-8' },
                   arith: { label: <span><ruby>四則計算<rt>しそくけいさん</rt></ruby>（＋－×÷）</span>, bg: 'bg-rose-400 hover:bg-rose-500', shadow: 'shadow-[0_6px_0_#be123c] active:shadow-[0_0px_0_#be123c]', iconText: '🧮', iconColor: 'text-rose-200 group-hover:text-rose-100', iconSize: 'text-4xl', iconPos: 'right-8' },
+                  decimal: { label: <span><ruby>小数<rt>しょうすう</rt></ruby></span>, bg: 'bg-amber-400 hover:bg-amber-500', shadow: 'shadow-[0_6px_0_#b45309] active:shadow-[0_0px_0_#b45309]', iconText: '🔟', iconColor: 'text-amber-200 group-hover:text-amber-100', iconSize: 'text-4xl', iconPos: 'right-8' },
                   fraction: { label: <span><ruby>分数<rt>ぶんすう</rt></ruby></span>, bg: 'bg-sky-400 hover:bg-sky-500', shadow: 'shadow-[0_6px_0_#0369a1] active:shadow-[0_0px_0_#0369a1]', iconText: '🍕', iconColor: 'text-sky-200 group-hover:text-sky-100', iconSize: 'text-4xl', iconPos: 'right-8' },
                   print: { label: <span>プリント<ruby>印刷<rt>いんさつ</rt></ruby></span>, bg: 'bg-stone-400 hover:bg-stone-500', shadow: 'shadow-[0_6px_0_#57534e] active:shadow-[0_0px_0_#57534e]', iconText: '🖨️', iconColor: 'text-stone-200 group-hover:text-stone-100', iconSize: 'text-4xl', iconPos: 'right-8' }
                 };
@@ -1810,6 +2231,166 @@
       );
     };
 
+    // ===== ヒント文(「ヒント」ボタンで表示)。分数は ⟦分子|分母⟧ で書くと縦の分数で表示される =====
+    const getHintText = (p) => {
+      if (!p) return null;
+      const op = p.op;
+
+      // ---- たし算 ----
+      if (op === '+') {
+        const { n1, n2 } = p; const o1 = n1 % 10, o2 = n2 % 10;
+        if (n1 < 10 && n2 < 10) {
+          if (n1 + n2 <= 10) return `${n1} から ${n2} こ 数えあげよう。`;
+          const a = 10 - n1;
+          return `10の まとまりを つくろう。\n${n1} + ${a} = 10、 あと ${n2 - a}`;
+        }
+        if (n2 < 10) {
+          if (o1 + n2 >= 10) return `一のくらい ${o1} + ${n2} で くり上がるよ。\n${n1} + ${10 - o1} = ${n1 + 10 - o1}、 あと ${n2 - (10 - o1)} を たそう。`;
+          return `${n1} の 一のくらいに ${n2} を たそう。\n(${o1} + ${n2})`;
+        }
+        const sum1 = o1 + o2;
+        return `くらいを そろえて、 一のくらいから たそう。\n一のくらい: ${o1} + ${o2} = ${sum1}${sum1 >= 10 ? ' → 十のくらいへ 1 くり上げる' : ''}`;
+      }
+
+      // ---- ひき算 ----
+      if (op === '-') {
+        const { n1, n2 } = p; const o1 = n1 % 10, o2 = n2 % 10;
+        if (n1 <= 10) return `${n2} に いくつ たすと ${n1} に なるかな？\n(${n2} + □ = ${n1})`;
+        if (n1 <= 20 && n2 < 10 && o1 < n2) return `10 から ${n2} を ひくと ${10 - n2}。\nそれに ${n1 - 10} を たそう。`;
+        if (o1 < o2) return `一のくらい ${o1} から ${o2} は ひけないね。\n十のくらいから 1 かりて、 ${o1 + 10} − ${o2} を しよう。`;
+        return `くらいを そろえて、 一のくらいから じゅんに ひこう。\n一のくらい: ${o1} − ${o2}`;
+      }
+
+      // ---- かけ算 ----
+      if (op === '×') {
+        const { n1, n2 } = p;
+        if (n1 === 0 || n2 === 0) return `0 に いくつを かけても、 いくつに 0 を かけても 答えは 0 だよ。`;
+        if (n1 <= 11 && n2 <= 10) {
+          if (n2 === 1) return `${n1} × 1 は ${n1} の まま だよ。`;
+          if (n1 === 1) return `1 × ${n2} は ${n2} の まま だよ。`;
+          return `${n1} を ${n2} 回 たすと 考えよう。\n${n1} × ${n2 - 1} = ${n1 * (n2 - 1)} に ${n1} を たすと？`;
+        }
+        if (n2 < 10) {
+          if (n1 % 10 === 0) return `${n1} = ${n1 / 10} × 10 だから、\n${n1 / 10} × ${n2} を 計算して 10ばい しよう。`;
+          const t = n1 - (n1 % 10), o = n1 % 10;
+          return `${n1} = ${t} + ${o} に わけて 考えよう。\n(${t} × ${n2}) + (${o} × ${n2})`;
+        }
+        if (n2 % 10 === 0) return `${n2} = ${n2 / 10} × 10 だから、\n${n1} × ${n2 / 10} を 計算して 10ばい しよう。`;
+        const t2 = n2 - (n2 % 10), o2 = n2 % 10;
+        return `${n2} = ${t2} + ${o2} に わけて 考えよう。\n(${n1} × ${t2}) + (${n1} × ${o2})`;
+      }
+
+      // ---- わり算 ----
+      if (op === '÷') {
+        const { n1, n2, rem } = p;
+        if (rem === undefined) return `${n2} × □ = ${n1} に なる 数を、 九九で さがそう。\n(${n2} のだん)`;
+        if (n2 < 10 && n1 < 100) return `${n2} のだんの 九九で、 ${n1} を こえない 一番 大きい 数を さがそう。\nあまりは ${n2} より 小さいよ。`;
+        if (n2 < 10) return `大きい くらいから 「たてる → かける → ひく → おろす」 を くりかえそう。\nたしかめ: ${n2} × 商 + あまり = ${n1}`;
+        const approx = Math.round(n2 / 10) * 10;
+        return `${n2} を 約 ${approx} と 見て、 商の 見当を つけよう。\nたしかめ: ${n2} × 商 + あまり = ${n1}`;
+      }
+
+      // ---- 数直線 ----
+      if (op === '数直線') {
+        if (p.answerType === 'integer' || p.answerType === 'decimal') return `1目もりは ${p.n2} だよ。\n？の となりの 数から、 ${p.n2} ずつ ふやしたり へらしたり しよう。`;
+        const den = p.ansDen;
+        if (p.answerType === 'fraction_proper') return `0 から 1 までを ${den}等分 した 目もりだよ。\n1目もりは ⟦1|${den}⟧。 0 から 数えて ${p.missingIndex} 目もり目 が ？`;
+        return `1目もりは ⟦1|${den}⟧。 ${den}目もり 分で 1 に なるよ。\n0 から 数えて ${p.missingIndex} 目もり目 が ？`;
+      }
+
+      // ---- 長さ ----
+      if (op === '長さ') {
+        if (p.answerType === 'length_mm') return `小さい 目もり 1つ分が 1mm。 10こ分で 1cm だよ。\nmm だけで 答えよう。`;
+        return `大きい 目もり 1つ分が 1cm、 小さい 目もり 1つ分が 1mm (10こ分で 1cm)。\n赤い 矢じるしの 左の 大きい 目もりを 見つけよう。`;
+      }
+
+      // ---- 単位 ----
+      if (op === '単位') {
+        const L = p.unitLarge, S = p.unitSmall, mult = p.unitType === 'length' ? 100 : 1000;
+        const base = `1${L} = ${mult}${S}`;
+        if (p.answerType === 'unit_large') return `${base}。\n${p.q_total_small}${S} は、 ${mult}${S} の 何こ分 かな？`;
+        if (p.answerType === 'unit_small') return `${base}。\n${p.q_large}${L} は、 ${mult}${S} の 何こ分 かな？`;
+        if (p.answerType === 'unit_small_from_composite') return `${base}。\n${p.q_large}${L} = ${p.q_large * mult}${S} に、 ${p.q_small}${S} を たそう。`;
+        return `${base}。\n${p.q_total_small}${S} の 中に ${mult}${S} が 何こ 入るかな？\nのこりが ${S} の 数だよ。`;
+      }
+
+      // ---- 文章問題 ----
+      if (op === '文章問題') {
+        const m = String(p.equation || '').match(/ ([+\-×÷]) /);
+        const cue = m ? { '+': 'あわせる・ふえる → たし算', '-': 'のこり・ちがい・へる → ひき算', '×': '同じ 数が いくつ分 → かけ算', '÷': '同じ 数ずつ 分ける・何こ分 → わり算' }[m[1]] : null;
+        return cue ? `「何を もとめるか」に 線を ひこう。\nこの 問題は 「${cue}」 で とけるよ。` : `「何を もとめるか」に 線を ひいて、 数を 見つけよう。`;
+      }
+
+      // ---- がい数 ----
+      if (op === 'がい数') {
+        if (p.answerType === 'approx_range') {
+          const target = (p.ans1 + p.ans2) / 2; const e = target === 20 ? 30 : 20;
+          return `一のくらいを 四捨五入して ${target} に なる 数を 考えよう。\n(れい: ${e} に なる 数は ${e - 5} 以上 ${e + 5} 未満)`;
+        }
+        if (p.roundPow) {
+          const chk = Math.floor(p.n1 / (p.roundPow / 10)) % 10;
+          const name = { 1: '一', 10: '十', 100: '百', 1000: '千' }[p.roundPow / 10];
+          return `${p.n1} の ${name}のくらいの 数字は ${chk}。\n0〜4 なら 切りすて、 5〜9 なら 切りあげ だよ。`;
+        }
+        return `見る くらいの 数字が 0〜4 なら 切りすて、 5〜9 なら 切りあげ だよ。`;
+      }
+
+      // ---- 分数 ----
+      if (op === '分数') {
+        const t = String(p.text || '');
+        const tok = t.match(/⟦([^|⟧]*)\|([^⟧]*)⟧/g) || [];
+        const parse = (x) => { const m = x.match(/⟦([^|⟧]*)\|([^⟧]*)⟧/); return m ? [m[1], m[2]] : [null, null]; };
+        if (p.fracDisplay) {
+          const { n, d } = p.fracDisplay;
+          if (p.options && p.options[0] && p.options[0].kind === 'shape') return `全体を ${d}等分 して、 ${n}こ分 に 色が ついている 図を さがそう。\n大きさが ちがう 分け方は まちがい だよ。`;
+          return `0 から 1 までを ${d}等分 した 1つ分が ⟦1|${d}⟧。\n⟦1|${d}⟧ の ${n}つ分 の 目もりを さがそう。`;
+        }
+        if (t.includes('分子が 同じ')) return `同じ 数を 分ける とき、 分ける 数(分母)が 小さい ほど 1つ分は 大きいよ。`;
+        if (t.includes('分母が 同じ')) return `分母が 同じ なら、 分子が 大きい ほうが 大きいよ。`;
+        if (t.includes('1より 大きい')) return `分子が 分母より 大きい 分数は 1より 大きいよ。\n(れい: ⟦3|2⟧ は 1と ⟦1|2⟧)`;
+        if (t.includes('1と 同じ')) return `分子と 分母が 同じ 数の 分数は、 1 と 同じ 大きさだよ。`;
+        if (t.includes('同じ 大きさの 分数')) { const [a, b] = parse(tok[0]); return `分母と 分子に 同じ 数を かけても 大きさは 変わらないよ。\n(れい: ⟦${a}|${b}⟧ = ⟦${a * 2}|${b * 2}⟧)`; }
+        if (t.includes('約分して')) { const [a, b] = parse(tok[0]); return `分子 ${a} と 分母 ${b} を、 両方 われる 数(1 いがい)で わろう。`; }
+        if (t.includes('これ以上 約分できない')) return `分子と 分母を 両方 われる 数(1 いがい)が あれば まだ 約分できるよ。\n1 しか ない 分数が 答え。`;
+        if (t.includes('□') && tok.length >= 2) {
+          const [, d1] = parse(tok[0]); const [, d2] = parse(tok[1]);
+          const D1 = Number(d1), D2 = Number(d2);
+          return D2 > D1 ? `分母が ${D1} → ${D2} で ${D2 / D1}ばい。\n分子も 同じ ${D2 / D1}ばい に しよう。` : `分母が ${D1} → ${D2} で ${D1 / D2} で わった。\n分子も 同じ ${D1 / D2} で わろう。`;
+        }
+        // レベル5: 「○の ⟦n|d⟧ は？」
+        const [n, d] = parse(tok[0]);
+        if (n !== null) {
+          if (t.includes('ある 数の')) return `⟦1|${d}⟧ が いくつ だと 全体は？\n全体は ⟦1|${d}⟧ の ${d}こ分 だよ。`;
+          const base = t.startsWith('1mの') ? '100' : (t.match(/^(\d+)/) || [null, '全体'])[1];
+          return `まず ${base} を ${d}等分 して 1つ分を 出そう。\n(${base} ÷ ${d})${Number(n) > 1 ? `\nそれの ${n}つ分 が 答え。` : ''}`;
+        }
+        return null;
+      }
+
+      // ---- 小数 ----
+      if (op === '小数') return p.hint || null;
+
+      // ---- 虫食い算 ----
+      if (op === '虫食い算') {
+        const { form, mvA: a, mvC: c, sym: S } = p;
+        if (!form) return null;
+        const inv = {
+          add1: `${S} = ${c} − ${a}`, add2: `${S} = ${c} − ${a}`, sub1: `${S} = ${c} + ${a}`, sub2: `${S} = ${a} − ${c}`,
+          mul1: `${S} = ${c} ÷ ${a}`, mul2: `${S} = ${c} ÷ ${a}`, div1: `${S} = ${c} × ${a}`, div2: `${S} = ${a} ÷ ${c}`
+        }[form];
+        if (p.answerType === 'choice') {
+          const cue = {
+            add1: 'あとから ふえた → たし算', add2: 'あとから ふえた → たし算', sub1: 'へって のこった → ひき算 (はじめ − へった = のこり)', sub2: 'あげて のこった → ひき算 (ぜんぶ − あげた = のこり)',
+            mul1: '同じ 数ずつ いくつ分 → かけ算', mul2: '同じ 数ずつ いくつ分 → かけ算', div1: '同じ 数ずつ 分けた → わり算 (はじめ ÷ 人数 = 1人分)', div2: '同じ 数ずつ 分けた → わり算 (ぜんぶ ÷ 人数 = 1人分)'
+          }[form];
+          return `お話の とおりに 式に しよう。\n${cue}`;
+        }
+        return `ぎゃくの 計算で もとめよう。\n${inv}`;
+      }
+
+      return null; // 時刻と時間 は 最初から ヒントが 表示されるので ボタンは なし
+    };
+
     const QuizView = ({ type, level, course, setView, setResult, isEscalation }) => {
       const [problem, setProblem] = useState({ n1: 0, n2: 0, op: '+', ans: 0, labels: [], count: 5, answerType: 'integer' });
       const [userInput, setUserInput] = useState(''); const [userInputRem, setUserInputRem] = useState('');
@@ -1834,11 +2415,15 @@
       const theme = getTheme(type);
       const isNumberLine = problem.op === '数直線'; const isLength = problem.op === '長さ'; const isUnit = problem.op === '単位'; const isWordProblem = problem.op === '文章問題'; const isApprox = problem.op === 'がい数'; const isClock = problem.op === '時刻と時間';
       const isFraction = problem.op === '分数';
-      const isChoice = isFraction && (problem.answerType === 'choice' || problem.answerType === 'multi');
-      const hasRightPanel = !isNumberLine && !isLength && !isUnit && !isApprox && !isClock && !(isFraction && !problem.writePanel);
+      const isMissing = problem.op === '虫食い算';
+      const isDecimal = problem.op === '小数';
+      const hintText = isClock ? null : getHintText(problem);
+      const isChoice = (isFraction || isMissing || isDecimal) && (problem.answerType === 'choice' || problem.answerType === 'multi');
+      const hasRightPanel = !isNumberLine && !isLength && !isUnit && !isApprox && !isClock && !((isFraction || isMissing || isDecimal) && !problem.writePanel);
 
       const renderCorrectAnswer = (p) => {
-        if (p.op === '分数' && p.answerType !== 'integer') return <span>{p.answerText}</span>;
+        if (p.op === '小数' && (p.answerType === 'choice' || p.answerType === 'multi')) return <span><FracText text={p.answerText} /></span>;
+        if ((p.op === '分数' || p.op === '虫食い算') && p.answerType !== 'integer') return <span>{p.answerText}</span>;
         if (p.op === '文章問題') {
           return (
             <div className="flex flex-col gap-1 text-xl">
@@ -2407,9 +2992,9 @@
 
             <div className={`w-full flex-1 bg-white sm:rounded-t-3xl shadow-lg relative flex flex-col`}>
               
-              {(isWordProblem || isApprox || isUnit || isNumberLine || isFraction) && (
-                <div className={`w-full p-4 sm:p-8 z-20 shrink-0 border-b-4 ${isFraction ? 'bg-sky-50 border-sky-100' : isWordProblem ? 'bg-indigo-50 border-indigo-100' : isUnit ? 'bg-cyan-50 border-cyan-100' : isNumberLine ? 'bg-pink-50 border-pink-100' : 'bg-orange-50 border-orange-100'}`}>
-                  <div className={`text-xl sm:text-2xl md:text-3xl font-bold text-gray-800 leading-relaxed whitespace-pre-wrap text-left w-full max-w-4xl mx-auto border-l-4 pl-4 bg-white p-4 rounded-r-xl shadow-sm ${isFraction ? 'border-sky-400' : isWordProblem ? 'border-indigo-400' : isUnit ? 'border-cyan-400' : isNumberLine ? 'border-pink-400' : 'border-orange-400'}`}>
+              {(isWordProblem || isApprox || isUnit || isNumberLine || isFraction || isMissing || isDecimal) && (
+                <div className={`w-full p-4 sm:p-8 z-20 shrink-0 border-b-4 ${isDecimal ? 'bg-amber-50 border-amber-100' : isMissing ? 'bg-fuchsia-50 border-fuchsia-100' : isFraction ? 'bg-sky-50 border-sky-100' : isWordProblem ? 'bg-indigo-50 border-indigo-100' : isUnit ? 'bg-cyan-50 border-cyan-100' : isNumberLine ? 'bg-pink-50 border-pink-100' : 'bg-orange-50 border-orange-100'}`}>
+                  <div className={`text-xl sm:text-2xl md:text-3xl font-bold text-gray-800 leading-relaxed whitespace-pre-wrap text-left w-full max-w-4xl mx-auto border-l-4 pl-4 bg-white p-4 rounded-r-xl shadow-sm ${isDecimal ? 'border-amber-400' : isMissing ? 'border-fuchsia-400' : isFraction ? 'border-sky-400' : isWordProblem ? 'border-indigo-400' : isUnit ? 'border-cyan-400' : isNumberLine ? 'border-pink-400' : 'border-orange-400'}`}>
                     <FracText text={problem.text} />
                   </div>
                 </div>
@@ -2462,9 +3047,17 @@
                         {isNumberLine && <NumberLineSVG labels={problem.labels} count={problem.count} />}
                         {isLength && <RulerSVG totalMm={problem.ansTotalMm} maxCm={problem.maxCm} />}
                       </div>
-                    ) : !isClock && !isFraction ? (
+                    ) : !isClock && !isFraction && !isMissing && !isDecimal ? (
                       <div className="text-5xl md:text-7xl font-bold text-center mt-8 tracking-widest">{problem.n1} {problem.op} {problem.n2} = </div>
                     ) : null}
+
+                    {isDecimal && problem.line && <DecLine {...problem.line} />}
+                    {isDecimal && problem.eq && !hasRightPanel && (
+                      <div className="text-4xl sm:text-5xl md:text-6xl font-bold text-center mt-8 tracking-widest text-amber-800">{problem.eq}</div>
+                    )}
+                    {isMissing && problem.eq && (
+                      <div className="text-4xl sm:text-5xl md:text-6xl font-bold text-center mt-8 tracking-widest text-fuchsia-800">{problem.eq.replace(/-/g, '−')}</div>
+                    )}
 
                     <div className="flex justify-center items-end gap-2 mt-8">
                       {problem.answerType === 'integer' || problem.answerType === 'decimal' || (!problem.answerType && !isLength && !isUnit && !isWordProblem && !isApprox && !isClock) ? (
@@ -2548,6 +3141,22 @@
                          </div>
                       )}
                     </div>
+
+                    {hintText && (
+                      <div className="mt-4 w-full max-w-md flex flex-col items-center">
+                        <button
+                          onClick={(e) => { e.currentTarget.blur(); setShowHint(prev => !prev); }}
+                          className={`px-6 py-2 rounded-2xl font-bold shadow-sm border transition-all flex items-center gap-2 ${showHint ? 'bg-amber-400 text-white border-amber-500 hover:bg-amber-500' : 'bg-white text-amber-700 border-amber-300 hover:bg-amber-50'}`}
+                        >
+                          <span>💡</span> <span>{showHint ? 'ヒントを かくす' : 'ヒント'}</span>
+                        </button>
+                        {showHint && (
+                          <div className="mt-3 w-full p-3 bg-amber-50 border-4 border-amber-300 rounded-2xl text-base sm:text-lg font-bold text-amber-900 text-center leading-relaxed whitespace-pre-wrap animate-in fade-in zoom-in duration-200">
+                            <FracText text={hintText} />
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     {currentProblemMistakes >= 2 && status !== 'correct' && (
                       <div className="mt-6 p-4 bg-red-50 border-4 border-red-300 rounded-2xl w-full max-w-md animate-in zoom-in text-center shadow-sm">
@@ -2689,7 +3298,9 @@
           { key: 'unit', label: '単位', color: 'text-cyan-700', bg: 'bg-cyan-50', border: 'border-cyan-200' },
           { key: 'clock', label: '時刻と時間', color: 'text-lime-700', bg: 'bg-lime-50', border: 'border-lime-200' },
           { key: 'fraction', label: '分数', color: 'text-sky-700', bg: 'bg-sky-50', border: 'border-sky-200' },
-          { key: 'arith', label: '四則計算（＋－×÷）', color: 'text-rose-700', bg: 'bg-rose-50', border: 'border-rose-200' }
+          { key: 'arith', label: '四則計算（＋－×÷）', color: 'text-rose-700', bg: 'bg-rose-50', border: 'border-rose-200' },
+          { key: 'missing', label: '虫食い算', color: 'text-fuchsia-700', bg: 'bg-fuchsia-50', border: 'border-fuchsia-200' },
+          { key: 'decimal', label: '小数', color: 'text-amber-700', bg: 'bg-amber-50', border: 'border-amber-200' }
         ];
 
         const list = [];
@@ -2838,10 +3449,10 @@
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-4">
-                  {['add', 'sub', 'mul', 'div', 'word_problem', 'length', 'approx', 'number_line', 'unit', 'clock', 'fraction', 'arith'].map(type => {
+                  {['add', 'sub', 'mul', 'div', 'word_problem', 'length', 'approx', 'number_line', 'unit', 'clock', 'fraction', 'arith', 'missing', 'decimal'].map(type => {
                     if (!mistakes[type] || Object.keys(mistakes[type]).length === 0) return null;
                     const typeMistakes = mistakes[type];
-                    const typeLabel = { add: 'たしざん', sub: 'ひき算', mul: 'かけ算', div: 'わり算', approx: 'がい数', number_line: '数直線', length: '長さ', unit: '単位', word_problem: '文章問題', clock: '時刻と時間', fraction: '分数', arith: '四則計算（＋－×÷）' }[type];
+                    const typeLabel = { add: 'たしざん', sub: 'ひき算', mul: 'かけ算', div: 'わり算', approx: 'がい数', number_line: '数直線', length: '長さ', unit: '単位', word_problem: '文章問題', clock: '時刻と時間', fraction: '分数', arith: '四則計算（＋－×÷）', missing: '虫食い算', decimal: '小数' }[type];
                     
                     return Object.keys(typeMistakes).map(key => {
                       const m = typeMistakes[key];
@@ -2860,7 +3471,7 @@
                                      `${m.q_total_small}${m.unitSmall || 'cm'} = ${m.ans1}${m.unitLarge || 'm'} ${m.ans2}${m.unitSmall || 'cm'}`
                                    ) : 
                                    m.op === '文章問題' || m.op === 'がい数' ? m.text : 
-                                   m.op === '時刻と時間' || m.op === '分数' ? m.text : 
+                                   m.op === '時刻と時間' || m.op === '分数' || m.op === '虫食い算' || m.op === '小数' ? m.text : 
                                    `${m.n1} ${m.op} ${m.n2}`
                                  }>
                               {m.op === '数直線' ? `数直線 (開始${m.n1} 間隔${m.n2})` : 
@@ -2872,7 +3483,7 @@
                                  `${m.q_total_small}${m.unitSmall || 'cm'} = ${m.ans1}${m.unitLarge || 'm'} ${m.ans2}${m.unitSmall || 'cm'}`
                                ) :
                                m.op === '文章問題' || m.op === 'がい数' ? m.text : 
-                               m.op === '時刻と時間' || m.op === '分数' ? m.text : 
+                               m.op === '時刻と時間' || m.op === '分数' || m.op === '虫食い算' || m.op === '小数' ? m.text : 
                                `${m.n1} ${m.op} ${m.n2}`}
                             </div>
                           </div>
@@ -2907,7 +3518,7 @@
       const [problems, setProblems] = useState([]);
       const [showPrintMessage, setShowPrintMessage] = useState(false);
 
-      const isTwoCols = ['add', 'sub', 'mul', 'div', 'unit', 'arith'].includes(unit);
+      const isTwoCols = ['add', 'sub', 'mul', 'div', 'unit', 'arith'].includes(unit) || (unit === 'missing' && grade <= 3);
 
       const generatePrint = useCallback(() => {
         const problemCount = isTwoCols ? 20 : 10;
@@ -2924,7 +3535,7 @@
 
       const unitLabels = { 
         add: 'たしざん', sub: 'ひき算', mul: 'かけ算', div: 'わり算', approx: 'がい数',
-        number_line: '数直線', length: '長さ', unit: '単位', clock: '時刻と時間', word_problem: '文章問題', fraction: '分数', arith: '四則計算（＋－×÷）' 
+        number_line: '数直線', length: '長さ', unit: '単位', clock: '時刻と時間', word_problem: '文章問題', fraction: '分数', arith: '四則計算（＋－×÷）', missing: '虫食い算', decimal: '小数' 
       };
 
       const handlePrint = () => {
@@ -2955,7 +3566,8 @@
       };
 
       const renderPrintAnswer = (p) => {
-        if (p.op === '分数' && p.answerType !== 'integer') return <span>{p.answerText}</span>;
+        if (p.op === '小数' && (p.answerType === 'choice' || p.answerType === 'multi')) return <span><FracText text={p.answerText} /></span>;
+        if ((p.op === '分数' || p.op === '虫食い算') && p.answerType !== 'integer') return <span>{p.answerText}</span>;
         if (p.op === '文章問題') {
           return (
              <div className="flex flex-col gap-1 text-lg">
@@ -3082,7 +3694,49 @@
                 {problems.map((p, i) => (
                   <div key={i} className={`flex ${isTwoCols ? 'gap-2' : 'gap-4'} items-start break-inside-avoid`}>
                     <span className="w-12 shrink-0 text-right">({i+1})</span>
-                    {p.op === '分数' ? (
+                    {p.op === '文章問題' || p.op === 'がい数' ? (
+                      <div className="flex flex-col gap-3 flex-1 pr-4">
+                        <span className="whitespace-pre-wrap leading-relaxed">{p.text}</span>
+                        {p.op === '文章問題' && (
+                          <div className="flex items-center gap-4 pr-12"><span>しき:</span><div className="flex-1 border-b border-gray-400 h-6"></div></div>
+                        )}
+                        {p.answerType === 'approx_range' ? (
+                          <div className="flex items-center gap-2 justify-end mt-2 pr-4"><span>答え:</span><div className="w-24 border-b border-gray-400 h-6"></div><span>以上</span><div className="w-24 border-b border-gray-400 h-6"></div><span>未満</span></div>
+                        ) : (
+                          <div className="flex items-center gap-4 justify-end mt-2 pr-12"><span>答え:</span><div className="w-40 border-b border-gray-400 h-6"></div></div>
+                        )}
+                      </div>
+                    ) : p.op === '小数' ? (
+                      <div className="flex flex-col gap-2 flex-1 pr-4">
+                        <span className="whitespace-pre-wrap"><FracText text={p.text} /></span>
+                        {p.line && <DecLine {...p.line} />}
+                        {p.eq && <span className="tracking-widest text-2xl">{p.eq}</span>}
+                        {p.answerType === 'choice' ? (
+                          <FractionChoices problem={p} compact />
+                        ) : p.answerType === 'fraction_proper' ? (
+                          <div className="flex items-center gap-4 justify-end mt-2 pr-12"><span>答え:</span><div className="w-24 border-b border-gray-400 h-6"></div><span>/</span><div className="w-24 border-b border-gray-400 h-6"></div></div>
+                        ) : (
+                          <div className={`flex items-center gap-4 justify-end ${p.vert ? 'h-28 items-end' : 'mt-2'} pr-12`}><span>答え:</span><div className="w-40 border-b border-gray-400 h-6"></div></div>
+                        )}
+                      </div>
+                    ) : p.op === '虫食い算' ? (
+                      p.eq ? (
+                        <div className="flex items-center gap-4 flex-1 pr-8">
+                          <span className="tracking-widest text-2xl">{p.eq.replace(/-/g, '−')}</span>
+                          <span className="text-lg">→ {p.sym} ＝</span>
+                          <div className="flex-1 border-b border-gray-400 h-6"></div>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col gap-3 flex-1 pr-4">
+                          <span className="whitespace-pre-wrap">{p.text}</span>
+                          {p.answerType === 'choice' ? (
+                            <FractionChoices problem={p} compact />
+                          ) : (
+                            <div className="flex items-center gap-4 justify-end mt-2 pr-12"><span>答え: {p.sym} ＝</span><div className="w-40 border-b border-gray-400 h-6"></div></div>
+                          )}
+                        </div>
+                      )
+                    ) : p.op === '分数' ? (
                       <div className="flex flex-col gap-3 flex-1 pr-4">
                         <span className="whitespace-pre-wrap"><FracText text={p.text} /></span>
                         {p.fracDisplay && <div><StackedFrac n={p.fracDisplay.n} d={p.fracDisplay.d} size="md" /></div>}
