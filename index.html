@@ -5,15 +5,31 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>算数パワーアップ！</title>
   
+  <script>
+    window.__sansuLoadFailed = false;
+    window.__sansuShowLoadError = function () {
+      window.__sansuLoadFailed = true;
+      var el = document.getElementById('sansu-loading');
+      if (el) el.innerHTML = '<div style="font-size:22px;font-weight:bold;color:#b91c1c;margin-bottom:12px;">読み込みに失敗しました</div><div style="font-size:16px;color:#374151;line-height:1.8;">インターネットにつながっているか確かめて、<br>もう一度開き直してください。</div>';
+    };
+    window.addEventListener('load', function () {
+      setTimeout(function () {
+        if (!window.__sansuLoadFailed && (typeof React === 'undefined' || typeof ReactDOM === 'undefined' || typeof Babel === 'undefined')) {
+          window.__sansuShowLoadError();
+        }
+      }, 3000);
+    });
+  </script>
+
   <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.tailwindcss.com" onerror="window.__sansuShowLoadError()"></script>
   
   <!-- React & ReactDOM (UMD Production build for stable production use) -->
-  <script src="https://unpkg.com/react@18.2.0/umd/react.production.min.js" crossorigin></script>
-  <script src="https://unpkg.com/react-dom@18.2.0/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react@18.2.0/umd/react.production.min.js" crossorigin onerror="window.__sansuShowLoadError()"></script>
+  <script src="https://unpkg.com/react-dom@18.2.0/umd/react-dom.production.min.js" crossorigin onerror="window.__sansuShowLoadError()"></script>
   
   <!-- Babel for in-browser JSX compilation -->
-  <script src="https://unpkg.com/@babel/standalone@7.23.5/babel.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.23.5/babel.min.js" onerror="window.__sansuShowLoadError()"></script>
 
   <!-- Mobile Drag and Drop Polyfill -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/drag-drop-touch/1.0.8/DragDropTouch.js"></script>
@@ -32,7 +48,7 @@
   </style>
 </head>
 <body>
-  <div id="root"></div>
+  <div id="root"><div id="sansu-loading" style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;font-family:sans-serif;background:#fffbeb;"><div style="font-size:22px;font-weight:bold;color:#b45309;">算数パワーアップ！</div><div style="font-size:16px;color:#6b7280;margin-top:10px;">読み込み中です。少し待ってね…</div></div></div>
 
   <script type="text/babel" data-presets="env,react">
     const { useState, useEffect, useCallback, useRef, forwardRef, useImperativeHandle } = React;
@@ -45,7 +61,59 @@
     const Undo = ({ className }) => (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>);
     const Heart = ({ className }) => (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>);
 
+    // 記録データが壊れていても真っ白にならないよう、安全に読み込む
+    const safeGetJSON = (key, fallback) => {
+      try {
+        const raw = localStorage.getItem(key);
+        if (raw === null || raw === '') return fallback;
+        const parsed = JSON.parse(raw);
+        if (parsed === null || typeof parsed !== 'object') return fallback;
+        if (Array.isArray(fallback) !== Array.isArray(parsed)) return fallback;
+        return parsed;
+      } catch (e) {
+        return fallback;
+      }
+    };
+
+    // 音のオン／オフ（記録とは別のキーに保存する）
+    const isSoundEnabled = () => {
+      try { return localStorage.getItem('sansu_sound_enabled') !== '0'; } catch (e) { return true; }
+    };
+    const setSoundEnabled = (enabled) => {
+      try { localStorage.setItem('sansu_sound_enabled', enabled ? '1' : '0'); } catch (e) {}
+    };
+
+    // 新記録の拍手（外部ファイルを使わずブラウザ内で作る）
+    const playApplauseSound = () => {
+      if (!isSoundEnabled()) return;
+      try {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContext) return;
+        const ctx = new AudioContext();
+        const duration = 2.5;
+        const bufferSize = Math.floor(ctx.sampleRate * duration);
+        const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          const t = i / ctx.sampleRate;
+          const clap = (Math.sin(t * 55) > 0.55 || Math.sin(t * 37 + 1.3) > 0.7) ? 1 : 0.12;
+          const fade = Math.min(1, t * 4) * Math.max(0, 1 - t / duration);
+          data[i] = (Math.random() * 2 - 1) * clap * fade * 0.5;
+        }
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass'; filter.frequency.value = 1800; filter.Q.value = 0.6;
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.7, ctx.currentTime);
+        source.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
+        source.start();
+        source.onended = () => { try { ctx.close(); } catch (e) {} };
+      } catch (e) { console.log('Audio error:', e); }
+    };
+
     const playCorrectSound = () => {
+      if (!isSoundEnabled()) return;
       try {
         const AudioContext = window.AudioContext || window.webkitAudioContext;
         if (!AudioContext) return;
@@ -82,11 +150,11 @@
       <div className="fixed inset-0 z-[100] flex items-center justify-center animate-in fade-in duration-500 cursor-pointer pointer-events-auto" onClick={onClick}>
         <Confetti />
         <div className="relative flex flex-col items-center -mt-40 drop-shadow-2xl">
-          <style>{`@keyframes swing { 0%,100% { transform: rotate(0deg); } 20% { transform: rotate(15deg); } 40% { transform: rotate(-10deg); } 60% { transform: rotate(5deg); } 80% { transform: rotate(-2deg); } } @keyframes open-left { 100% { transform: rotate(-60deg); opacity: 0;} } @keyframes open-right { 100% { transform: rotate(60deg); opacity: 0;} } @keyframes drop { 0% { height: 0; } 80% { height: 260px; } 90% { height: 230px; } 100% { height: 240px; } } .kusudama-container { animation: swing 1s ease-in-out; transform-origin: top center; } .kusu-l { animation: open-left 0.6s ease-in forwards 1s; } .kusu-r { animation: open-right 0.6s ease-in forwards 1s; } .banner { animation: drop 1.2s cubic-bezier(0.25, 1, 0.5, 1) forwards 1s; }`}</style>
+          <style>{`@keyframes swing { 0%,100% { transform: rotate(0deg); } 20% { transform: rotate(15deg); } 40% { transform: rotate(-10deg); } 60% { transform: rotate(5deg); } 80% { transform: rotate(-2deg); } } @keyframes open-left { 0% { transform: rotate(0deg); } 100% { transform: rotate(75deg); } } @keyframes open-right { 0% { transform: rotate(0deg); } 100% { transform: rotate(-75deg); } } @keyframes drop { 0% { height: 0; } 80% { height: 260px; } 90% { height: 230px; } 100% { height: 240px; } } .kusudama-container { animation: swing 1s ease-in-out; transform-origin: top center; } .kusu-l { animation: open-left 0.7s cubic-bezier(0.34, 1.3, 0.64, 1) forwards 1s; transform-origin: top right; } .kusu-r { animation: open-right 0.7s cubic-bezier(0.34, 1.3, 0.64, 1) forwards 1s; transform-origin: top left; } .banner { animation: drop 1.2s cubic-bezier(0.25, 1, 0.5, 1) forwards 1s; }`}</style>
           <div className="w-1 h-20 bg-gray-300"></div>
           <div className="kusudama-container relative w-32 h-32 z-10">
-            <div className="kusu-l absolute left-0 w-16 h-32 overflow-hidden origin-right"><div className="absolute left-0 w-32 h-32 bg-gradient-to-br from-yellow-300 to-yellow-500 rounded-full border-4 border-yellow-600 shadow-inner"></div></div>
-            <div className="kusu-r absolute right-0 w-16 h-32 overflow-hidden origin-left"><div className="absolute right-0 w-32 h-32 bg-gradient-to-bl from-yellow-400 to-yellow-600 rounded-full border-4 border-yellow-600 shadow-inner"></div></div>
+            <div className="kusu-l absolute left-0 w-16 h-32 overflow-hidden"><div className="absolute left-0 w-32 h-32 bg-gradient-to-br from-yellow-300 to-yellow-500 rounded-full border-4 border-yellow-600 shadow-inner"></div></div>
+            <div className="kusu-r absolute right-0 w-16 h-32 overflow-hidden"><div className="absolute right-0 w-32 h-32 bg-gradient-to-bl from-yellow-400 to-yellow-600 rounded-full border-4 border-yellow-600 shadow-inner"></div></div>
             <div className="banner absolute top-16 left-1/2 -translate-x-1/2 w-16 bg-white border-2 border-red-500 shadow-2xl flex flex-col items-center py-4 h-0 overflow-hidden z-[-1]">
                <div className="flex flex-col items-center gap-1 text-red-600 font-extrabold text-2xl">
                  <span className="text-yellow-500 bg-red-600 px-1 rounded-sm mb-1 text-xl">祝</span><span>し</span><span>ん</span><span>き</span><span>ろ</span><span>く</span>
@@ -276,7 +344,7 @@
     };
 
     const saveRecord = (type, level, mode, value, resultValue) => {
-      const records = JSON.parse(localStorage.getItem('sansu_records') || '{}');
+      const records = safeGetJSON('sansu_records', {});
       if (!records[type]) records[type] = {};
       if (!records[type][level]) records[type][level] = {};
       
@@ -300,7 +368,7 @@
     };
 
     const saveEscalationResult = (type, level, modeValue, score, timeElapsed) => {
-      const records = JSON.parse(localStorage.getItem('sansu_records') || '{}');
+      const records = safeGetJSON('sansu_records', {});
       if (!records[type]) records[type] = {};
       if (!records[type][level]) records[type][level] = {};
       
@@ -317,7 +385,7 @@
     };
 
     const unlockLevelByEscalation = (type, targetLevel) => {
-      const records = JSON.parse(localStorage.getItem('sansu_records') || '{}');
+      const records = safeGetJSON('sansu_records', {});
       if (!records[type]) records[type] = {};
       if (!records[type][targetLevel]) records[type][targetLevel] = {};
       records[type][targetLevel].unlocked = true;
@@ -325,19 +393,19 @@
     };
 
     const getLastEscalationLevel = (type) => {
-      const records = JSON.parse(localStorage.getItem('sansu_records') || '{}');
+      const records = safeGetJSON('sansu_records', {});
       return records[type]?.last_esc_level || 1;
     };
 
     const saveEscalationLevel = (type, level) => {
-      const records = JSON.parse(localStorage.getItem('sansu_records') || '{}');
+      const records = safeGetJSON('sansu_records', {});
       if (!records[type]) records[type] = {};
       records[type].last_esc_level = level;
       localStorage.setItem('sansu_records', JSON.stringify(records));
     };
 
     const checkAndApplyAllClearBonus = (type, level) => {
-      const records = JSON.parse(localStorage.getItem('sansu_records') || '{}');
+      const records = safeGetJSON('sansu_records', {});
       if (!records[type] || !records[type][level]) return 0;
       
       const currentLevelRecords = records[type][level];
@@ -355,7 +423,7 @@
     };
 
     const addPoints = (type, level, mode, value, pointsToAdd) => {
-      const records = JSON.parse(localStorage.getItem('sansu_records') || '{}');
+      const records = safeGetJSON('sansu_records', {});
       if (!records[type]) records[type] = {};
       if (!records[type][level]) records[type][level] = {};
       
@@ -367,7 +435,7 @@
     };
 
     const saveMistake = (type, problem) => {
-      const mistakes = JSON.parse(localStorage.getItem('sansu_mistakes') || '{}');
+      const mistakes = safeGetJSON('sansu_mistakes', {});
       if (!mistakes[type]) mistakes[type] = {};
       
       let key;
@@ -378,7 +446,7 @@
       } else if (problem.op === '単位') {
         key = `unit_${problem.answerType}_${problem.q_total_small || problem.q_total_cm}_${problem.q_large || problem.q_m}_${problem.q_small || problem.q_cm}_${problem.unitType || 'length'}`;
       } else if (problem.op === '文章問題') {
-        key = `word_${problem.ans}_${problem.text.length}`;
+        key = `word_${problem.key || problem.text}`;
       } else if (problem.op === '分数') {
         key = `frac_${problem.key || problem.text}`;
       } else if (problem.op === '虫食い算') {
@@ -700,6 +768,381 @@
       return { op: '虫食い算', answerType: 'choice', text, sym: S, options, correctIds: [cor.id], answerText: `${cor.id}　${cor.label}`, optionCols: 2, n1: 0, n2: 0, key: text, recText: text.replace(/\n/g, ' '), form, mvA: a, mvC: c };
     };
 
+    // ===== 文章問題ブロック用 問題生成 =====
+    // 答えの数を入力するのではなく、①正しい式 ②正しい図(テープ図) ③正しい数直線 を選ぶ問題。
+    // レベルは学年のイメージ: 1=1年生(10までのたし算・ひき算) 2=2年生(2けたのたし・ひき、九九)
+    // 3=3年生(3けたのたし・ひき、2けた×1けた、わり算) 4=4年生(3けた×2けた、2けたでわるわり算、
+    // 小数・分数のたし算・ひき算) 5=5・6年生(割合・百分率、平均、速さ、分数倍、小数の計算)。
+    const WP_ITEMS = [['りんご', 'こ'], ['あめ', 'こ'], ['シール', 'まい'], ['おりがみ', 'まい'], ['えんぴつ', '本'], ['カード', 'まい'], ['ビーだま', 'こ'], ['クッキー', 'まい']];
+    const WP_SYM = { add: '+', sub: '−', mul: '×', div: '÷' };
+    const wpFmt = (v) => String(Math.round(v * 100) / 100);
+    // 選択肢specの組み立て部品(WordDiagram / WordLine が描く)
+    const wpParts = (segs, total, note) => ({ kind: 'wordDiagram', spec: { type: 'parts', segs, total: String(total), note } });
+    const wpEqual = (count, each, total, note) => ({ kind: 'wordDiagram', spec: { type: 'equal', count, each: String(each), total: String(total), note } });
+    const wpSeg = (label, w) => ({ label: String(label), w });
+    const wpJump = (start, delta, end, startLabel, deltaLabel) => ({ kind: 'wordLine', spec: { type: 'jump', start, delta, end: String(end), startLabel, deltaLabel } });
+    const wpJumps = (step, count, stepLabel) => ({ kind: 'wordLine', spec: { type: 'jumps', step, count, end: '？', stepLabel } });
+    const wpDivide = (total, count, each, totalLabel, note) => ({ kind: 'wordLine', spec: { type: 'divide', total, count, each: String(each), totalLabel: String(totalLabel), note } });
+    const wpMark = (total, ratio, posLabel, totalLabel, note) => ({ kind: 'wordLine', spec: { type: 'mark', total, ratio, posLabel: String(posLabel), totalLabel: String(totalLabel), note } });
+    const wpEqOpts = (correct, wrongs) => [
+      { kind: 'text', label: correct, correct: true },
+      ...wrongs.map(label => ({ kind: 'text', label, correct: false }))
+    ];
+    // a (op) b = ans の基本場面用の選択肢(式・図・数直線)
+    const wpBasicOptions = (s) => {
+      const { op, a, b, ans } = s;
+      const A = wpFmt(a), B = wpFmt(b);
+      const eqOptions = wpEqOpts(`${A} ${WP_SYM[op]} ${B}`,
+        ['add', 'sub', 'mul', 'div'].filter(o => o !== op).map(o => `${A} ${WP_SYM[o]} ${B}`));
+      let diagramOptions, lineOptions;
+      if (op === 'add') {
+        diagramOptions = [
+          { ...wpParts([wpSeg(A, a), wpSeg(B, b)], '？'), correct: true },
+          { ...wpParts([wpSeg('？', Math.abs(a - b) || 1), wpSeg(B, b)], A), correct: false },
+          { ...wpParts([wpSeg(A, a), wpSeg(A, a)], '？'), correct: false },
+          { ...wpParts([wpSeg(A, a), wpSeg(B, b), wpSeg(B, b)], '？'), correct: false }
+        ];
+        lineOptions = [
+          { ...wpJump(a, b, '？'), correct: true },
+          { ...wpJump(a, -b, '？'), correct: false },
+          { ...wpJump(a, a, '？'), correct: false },
+          { ...wpJump(0, a, '？'), correct: false }
+        ];
+      } else if (op === 'sub') {
+        diagramOptions = [
+          { ...wpParts([wpSeg('？', ans), wpSeg(B, b)], A), correct: true },
+          { ...wpParts([wpSeg(A, a), wpSeg(B, b)], '？'), correct: false },
+          { ...wpParts([wpSeg('？', ans), wpSeg(A, a)], A), correct: false },
+          { ...wpParts([wpSeg('？', ans), wpSeg(B, b), wpSeg(B, b)], A), correct: false }
+        ];
+        lineOptions = [
+          { ...wpJump(a, -b, '？'), correct: true },
+          { ...wpJump(a, b, '？'), correct: false },
+          { ...wpJump(a, -a, '？'), correct: false },
+          { ...wpJump(0, a, '？'), correct: false }
+        ];
+      } else if (op === 'mul') {
+        const note = b > 8 ? `${b}こ分` : undefined;
+        diagramOptions = [
+          { ...wpEqual(b, A, '？', note), correct: true },
+          { ...wpEqual(b, '？', wpFmt(ans), note), correct: false },
+          { ...wpParts([wpSeg(A, a), wpSeg(B, Math.max(b, a / 4))], '？'), correct: false },
+          { ...wpEqual(b === 2 ? 3 : b - 1, A, '？', b - 1 > 8 ? `${b - 1}こ分` : undefined), correct: false }
+        ];
+        lineOptions = [
+          { ...wpJumps(a, b), correct: true },
+          { ...wpJump(a, b, '？'), correct: false },
+          { ...wpJumps(a, b === 2 ? 3 : b - 1), correct: false },
+          { ...wpJumps(b, b), correct: false }
+        ];
+      } else {
+        const note = b > 8 ? `${b}等分` : undefined;
+        diagramOptions = [
+          { ...wpEqual(b, '？', A, note), correct: true },
+          { ...wpEqual(b === 2 ? 3 : b - 1, '？', A, b - 1 > 8 ? `${b - 1}等分` : undefined), correct: false },
+          { ...wpParts([wpSeg(A, a), wpSeg(B, Math.max(b, a / 4))], '？'), correct: false },
+          { ...wpEqual(b, B, '？', note), correct: false }
+        ];
+        lineOptions = [
+          { ...wpDivide(a, b, '？', A, note), correct: true },
+          { ...wpDivide(a, b === 2 ? 3 : b - 1, '？', A, b - 1 > 8 ? `${b - 1}等分` : undefined), correct: false },
+          { ...wpJumps(b, b), correct: false },
+          { ...wpDivide(a, b, B, '？', note), correct: false }
+        ];
+      }
+      return { eqOptions, diagramOptions, lineOptions };
+    };
+    const wpFinish = (s) => ({ ...s, ...(s.eqOptions ? {} : wpBasicOptions(s)) });
+
+    // レベル1〜3: 基本の四則の場面(学年のイメージで数の大きさを決める)
+    const wpBasicScene = (level) => {
+      const ops = level === 1 ? ['add', 'sub']
+        : level === 2 ? ['add', 'sub', 'mul']
+        : ['add', 'sub', 'mul', 'div'];
+      const op = rPick(ops);
+      const [item, u] = rPick(WP_ITEMS);
+      let a, b, ans, text;
+      if (op === 'add') {
+        if (level === 1) { a = rInt(3, 8); b = rInt(2, 10 - a); if (b === a) b = b > 2 ? b - 1 : b + 1; }
+        else if (level === 2) { a = rInt(28, 89); b = rInt(13, Math.min(79, a - 5)); }
+        else { a = rInt(240, 899); b = rInt(120, a - 40); }
+        ans = a + b;
+        text = level === 1
+          ? rPick([
+            `${item}が ${a}${u} あります。\nあとから ${b}${u} もらいました。\nぜんぶで 何${u}に なりましたか？`,
+            `あかい ${item}が ${a}${u}、あおい ${item}が ${b}${u} あります。\nあわせて 何${u}ですか？`
+          ])
+          : rPick([
+            `${item}が ${a}${u} あります。\nあとから ${b}${u} もらいました。\nぜんぶで 何${u}に なりましたか？`,
+            `あかい ${item}が ${a}${u}、あおい ${item}が ${b}${u} あります。\nあわせて 何${u}ですか？`
+          ]);
+      } else if (op === 'sub') {
+        if (level === 1) { a = rInt(5, 10); b = rInt(2, a - 2); }
+        else if (level === 2) { a = rInt(35, 98); b = rInt(13, a - 12); }
+        else { a = rInt(320, 980); b = rInt(120, a - 80); }
+        ans = a - b;
+        text = level === 1
+          ? rPick([
+            `${item}が ${a}${u} あります。\n${b}${u} つかいました。\nのこりは 何${u}ですか？`,
+            `あかい ${item}が ${a}${u}、あおい ${item}が ${b}${u} あります。\nちがいは 何${u}ですか？`
+          ])
+          : rPick([
+            `${item}が ${a}${u} あります。\n${b}${u} つかいました。\nのこりは 何${u}ですか？`,
+            `${item}を ${a}${u} もっています。\nともだちに ${b}${u} あげました。\nのこりは 何${u}ですか？`
+          ]);
+      } else if (op === 'mul') {
+        if (level === 2) { a = rInt(3, 9); b = rInt(2, 9); if (b === a) b = b > 2 ? b - 1 : b + 1; }
+        else { a = rInt(12, 89); b = rInt(3, 9); }
+        ans = a * b;
+        text = rPick([
+          `1はこに ${item}が ${a}${u} 入っています。\n${b}はこでは、ぜんぶで 何${u}ですか？`,
+          `1ふくろに ${item}を ${a}${u}ずつ 入れました。\n${b}ふくろでは、ぜんぶで 何${u}ですか？`
+        ]);
+      } else {
+        // わり算は等分(同じ数ずつ分ける)の場面だけにする(図・数直線で表せるため)
+        const q = rPick([rInt(3, 9), rInt(12, 29)]);
+        b = rInt(3, 9);
+        a = q * b;
+        ans = q;
+        text = rPick([
+          `${item}が ${a}${u} あります。\n${b}人で 同じ数ずつ 分けると、1人分は 何${u}ですか？`,
+          `${a}${u}の ${item}を、${b}つの はこに 同じ数ずつ 入れます。\n1つの はこには 何${u} 入りますか？`
+        ]);
+      }
+      return wpFinish({ op, a, b, ans, unit: u, text, equation: `${a} ${WP_SYM[op]} ${b} = ${ans}` });
+    };
+
+    // レベル4: 4年生のイメージ(3けた×2けた、2けたでわるわり算、小数・分数のたし算・ひき算)
+    const wpScene4 = () => {
+      const kind = rPick(['mul', 'div', 'decimal', 'fraction']);
+      const [item, u] = rPick(WP_ITEMS);
+      if (kind === 'mul') {
+        let a = rInt(120, 899); if (a % 10 === 0) a += rInt(1, 9);
+        const b = rInt(12, 39);
+        const ans = a * b;
+        const text = rPick([
+          `1はこに ${item}が ${a}${u} 入っています。\n${b}はこでは、ぜんぶで 何${u}ですか？`,
+          `1日に ${item}を ${a}${u} 作ります。\n${b}日では、ぜんぶで 何${u}に なりますか？`
+        ]);
+        return wpFinish({ op: 'mul', a, b, ans, unit: u, text, equation: `${a} × ${b} = ${ans}` });
+      }
+      if (kind === 'div') {
+        const b = rInt(12, 29);
+        const q = rInt(12, 39);
+        const a = q * b;
+        const text = rPick([
+          `${item}が ${a}${u} あります。\n${b}人で 同じ数ずつ 分けると、1人分は 何${u}ですか？`,
+          `${a}${u}の ${item}を、${b}つの はこに 同じ数ずつ 入れます。\n1つの はこには 何${u} 入りますか？`
+        ]);
+        return wpFinish({ op: 'div', a, b, ans: q, unit: u, text, equation: `${a} ÷ ${b} = ${q}` });
+      }
+      if (kind === 'decimal') {
+        const op = rPick(['add', 'sub']);
+        let a = rInt(12, 89) / 10;
+        let b = rInt(11, 79) / 10;
+        if (op === 'sub' && b >= a) { const t = a; a = b + rInt(3, 20) / 10; b = t; }
+        if (a === b) b += 0.3;
+        const ans = Math.round((op === 'add' ? a + b : a - b) * 10) / 10;
+        const text = op === 'add'
+          ? `赤い リボンが ${wpFmt(a)}m、青い リボンが ${wpFmt(b)}m あります。\nあわせて 何mですか？`
+          : `${wpFmt(a)}mの リボンから、${wpFmt(b)}m 切り取りました。\nのこりは 何mですか？`;
+        return wpFinish({ op, a, b, ans, unit: 'm', text, equation: `${wpFmt(a)} ${WP_SYM[op]} ${wpFmt(b)} = ${wpFmt(ans)}` });
+      }
+      // 分数(同じ分母)のたし算・ひき算
+      const op = rPick(['add', 'sub']);
+      const d = rPick([3, 4, 5, 6, 8]);
+      let n1, n2;
+      if (op === 'add') { do { n1 = rInt(1, d - 1); n2 = rInt(1, d - n1); } while (n1 === n2); }
+      else { n1 = rInt(2, d - 1); n2 = rInt(1, n1 - 1); }
+      const a = n1 / d, b = n2 / d;
+      const ansN = op === 'add' ? n1 + n2 : n1 - n2;
+      const f1 = `${n1}/${d}`, f2 = `${n2}/${d}`, fAns = `${ansN}/${d}`;
+      const text = op === 'add'
+        ? `ジュースが ${f1}L あります。\nあとから ${f2}L たしました。\nぜんぶで 何Lに なりましたか？`
+        : `ジュースが ${f1}L あります。\n${f2}L 飲みました。\nのこりは 何Lですか？`;
+      const diagramOptions = op === 'add' ? [
+        { ...wpParts([wpSeg(f1, n1), wpSeg(f2, n2)], '？'), correct: true },
+        { ...wpParts([wpSeg('？', Math.abs(n1 - n2) || 1), wpSeg(f2, n2)], f1), correct: false },
+        { ...wpParts([wpSeg(f1, n1), wpSeg(f1, n1)], '？'), correct: false },
+        { ...wpParts([wpSeg(f1, n1), wpSeg(f2, n2), wpSeg(f2, n2)], '？'), correct: false }
+      ] : [
+        { ...wpParts([wpSeg('？', ansN), wpSeg(f2, n2)], f1), correct: true },
+        { ...wpParts([wpSeg(f1, n1), wpSeg(f2, n2)], '？'), correct: false },
+        { ...wpParts([wpSeg('？', ansN), wpSeg(f1, n1)], f1), correct: false },
+        { ...wpParts([wpSeg('？', ansN), wpSeg(f2, n2), wpSeg(f2, n2)], f1), correct: false }
+      ];
+      const lineOptions = op === 'add' ? [
+        { ...wpJump(a, b, '？', f1, `+${f2}`), correct: true },
+        { ...wpJump(a, -b, '？', f1, `−${f2}`), correct: false },
+        { ...wpJump(a, a, '？', f1, `+${f1}`), correct: false },
+        { ...wpJump(0, a, '？', '0', `+${f1}`), correct: false }
+      ] : [
+        { ...wpJump(a, -b, '？', f1, `−${f2}`), correct: true },
+        { ...wpJump(a, b, '？', f1, `+${f2}`), correct: false },
+        { ...wpJump(a, -a, '？', f1, `−${f1}`), correct: false },
+        { ...wpJump(0, a, '？', '0', `+${f1}`), correct: false }
+      ];
+      return {
+        op, a, b, ans: fAns, unit: 'L', text,
+        equation: `${f1} ${WP_SYM[op]} ${f2} = ${fAns}`,
+        eqOptions: wpEqOpts(`${f1} ${WP_SYM[op]} ${f2}`,
+          ['add', 'sub', 'mul', 'div'].filter(o => o !== op).map(o => `${f1} ${WP_SYM[o]} ${f2}`)),
+        diagramOptions, lineOptions
+      };
+    };
+
+    // レベル5: 5・6年生のイメージ(割合・百分率、平均、速さ、分数倍、小数の計算)
+    const wpScene5 = () => {
+      const kind = rPick(['percent', 'average', 'speed', 'fracOf', 'decimalMul', 'decimalDiv']);
+      if (kind === 'percent') {
+        const p = rPick([10, 20, 25, 30, 40, 60, 70, 75, 80, 90]);
+        const a = p === 25 || p === 75 ? rInt(4, 24) * 4 : rInt(4, 40) * 10;
+        const ans = a * p / 100;
+        const text = rPick([
+          `学校の 子どもは ${a}人です。\nそのうち ${p}%が 女子です。\n女子は 何人ですか？`,
+          `定員${a}人の ホールで、席の ${p}%に 人が すわっています。\nすわっている人は 何人ですか？`
+        ]);
+        return {
+          op: 'mul', a, b: p / 100, ans, unit: '人', text,
+          equation: `${a} × ${wpFmt(p / 100)} = ${ans}`,
+          hint: `全体を 1と みて、${p}%は ${wpFmt(p / 100)}。\n全体 × 割合 で 部分が もとめられるよ。`,
+          eqOptions: wpEqOpts(`${a} × ${wpFmt(p / 100)}`,
+            [`${a} ÷ ${wpFmt(p / 100)}`, `${a} × ${wpFmt((100 - p) / 100)}`, `${a} × ${p}`]),
+          diagramOptions: [
+            { ...wpParts([wpSeg('？', p), wpSeg('のこり', 100 - p)], `${a}人`), correct: true },
+            { ...wpParts([wpSeg('？', 100 - p), wpSeg('のこり', p)], `${a}人`), correct: false },
+            { ...wpParts([wpSeg(`${a}人`, p), wpSeg(`${p}%`, 100 - p)], '？'), correct: false },
+            { ...wpParts([wpSeg('？', p), wpSeg('のこり', 100 - p), wpSeg('のこり', 100 - p)], `${a}人`), correct: false }
+          ],
+          lineOptions: [
+            { ...wpMark(a, p / 100, '？', `${a}人`, `${p}%`), correct: true },
+            { ...wpMark(a, (100 - p) / 100, '？', `${a}人`, `${100 - p}%`), correct: false },
+            { ...wpMark(a, p / 100, `${p}`, `${a}人`, `${p}%`), correct: false },
+            { ...wpMark(a, Math.min(0.95, p / 100 + 0.2), '？', `${a}人`, `${Math.min(95, p + 20)}%`), correct: false }
+          ]
+        };
+      }
+      if (kind === 'average') {
+        let x = rInt(6, 15), y = rInt(6, 15), z = rInt(6, 15);
+        const sum0 = x + y + z;
+        z += (3 - sum0 % 3) % 3;
+        const sum = x + y + z;
+        const ans = sum / 3;
+        const text = `テストの 点数が、1回目${x}点、2回目${y}点、3回目${z}点でした。\n平均は 何点ですか？`;
+        return {
+          op: 'div', a: sum, b: 3, ans, unit: '点', text,
+          equation: `(${x} + ${y} + ${z}) ÷ 3 = ${ans}`,
+          hint: `平均は、合計を 個数で わるよ。\n(${x} + ${y} + ${z}) ÷ 3`,
+          eqOptions: wpEqOpts(`(${x} + ${y} + ${z}) ÷ 3`,
+            [`(${x} + ${y} + ${z}) ÷ 2`, `${x} + ${y} + ${z}`, `(${x} + ${y} + ${z}) × 3`]),
+          diagramOptions: [
+            { ...wpEqual(3, '？', `${sum}点`), correct: true },
+            { ...wpEqual(2, '？', `${sum}点`), correct: false },
+            { ...wpEqual(4, '？', `${sum}点`), correct: false },
+            { ...wpParts([wpSeg(`${x}点`, x), wpSeg(`${y}点`, y), wpSeg(`${z}点`, z)], '？'), correct: false }
+          ],
+          lineOptions: [
+            { ...wpDivide(sum, 3, '？', `${sum}点`), correct: true },
+            { ...wpDivide(sum, 2, '？', `${sum}点`), correct: false },
+            { ...wpDivide(sum, 4, '？', `${sum}点`), correct: false },
+            { ...wpJumps(ans, 2), correct: false }
+          ]
+        };
+      }
+      if (kind === 'speed') {
+        const a = rPick([30, 40, 45, 50, 60, 70, 80]);
+        const b = rInt(2, 5);
+        const ans = a * b;
+        const text = `時速${a}kmで 走る 車が あります。\n同じ 速さで ${b}時間 走ると、何km 進みますか？`;
+        return wpFinish({
+          op: 'mul', a, b, ans, unit: 'km', text,
+          equation: `${a} × ${b} = ${ans}`,
+          hint: `道のり = 速さ × 時間 だよ。\n時速${a}km が ${b}時間分。`
+        });
+      }
+      if (kind === 'fracOf') {
+        const d = rPick([3, 4, 5, 6, 8]);
+        let n = rInt(1, d - 1); if (2 * n === d) n -= 1;
+        const a = rInt(3, 15) * d;
+        const ans = a * n / d;
+        const text = rPick([
+          `${a}mの リボンの ${n}/${d}を 使います。\n使う 長さは 何mですか？`,
+          `水が ${a}L あります。\nその ${n}/${d}を 使うと、何Lに なりますか？`
+        ]);
+        const unit = text.includes('リボン') ? 'm' : 'L';
+        return {
+          op: 'mul', a, b: n / d, ans, unit, text,
+          equation: `${a} × ${n}/${d} = ${ans}`,
+          hint: `全体の ${n}/${d}は、全体 × ${n}/${d} で もとめられるよ。`,
+          eqOptions: wpEqOpts(`${a} × ${n}/${d}`,
+            [`${a} ÷ ${n}/${d}`, `${a} × ${d}/${n}`, `${a} − ${n}/${d}`]),
+          diagramOptions: [
+            { ...wpParts([wpSeg('？', n), wpSeg('のこり', d - n)], `${a}${unit}`), correct: true },
+            { ...wpParts([wpSeg('？', d - n), wpSeg('のこり', n)], `${a}${unit}`), correct: false },
+            { ...wpEqual(d, '？', `${a}${unit}`), correct: false },
+            { ...wpParts([wpSeg(`${a}${unit}`, n), wpSeg(`${n}/${d}`, d - n)], '？'), correct: false }
+          ],
+          lineOptions: [
+            { ...wpMark(a, n / d, '？', `${a}${unit}`, `${n}/${d}`), correct: true },
+            { ...wpMark(a, (d - n) / d, '？', `${a}${unit}`, `${d - n}/${d}`), correct: false },
+            { ...wpMark(a, n / d, `${n}`, `${a}${unit}`, `${n}/${d}`), correct: false },
+            { ...wpMark(a, n / (d + 1), '？', `${a}${unit}`, `${n}/${d + 1}`), correct: false }
+          ]
+        };
+      }
+      if (kind === 'decimalMul') {
+        let a = rInt(12, 89) / 10;
+        const b = rInt(3, 9); if (a === b) a += 0.1;
+        const ans = Math.round(a * b * 10) / 10;
+        const text = `1本 ${wpFmt(a)}mの ひもが ${b}本 あります。\nぜんぶで 何mですか？`;
+        return wpFinish({
+          op: 'mul', a, b, ans, unit: 'm', text,
+          equation: `${wpFmt(a)} × ${b} = ${wpFmt(ans)}`,
+          hint: `${wpFmt(a)}m が ${b}本分。\n同じ 数が いくつ分 → かけ算だよ。`
+        });
+      }
+      // decimalDiv: 小数 ÷ 整数(等分)
+      const b = rInt(3, 9);
+      const q = rInt(12, 89) / 10;
+      const a = Math.round(q * b * 10) / 10;
+      const text = `${wpFmt(a)}Lの ジュースを、${b}人で 同じ数ずつ 分けます。\n1人分は 何Lですか？`;
+      return wpFinish({
+        op: 'div', a, b, ans: q, unit: 'L', text,
+        equation: `${wpFmt(a)} ÷ ${b} = ${wpFmt(q)}`,
+        hint: `同じ 数ずつ 分ける → わり算だよ。\nぜんぶ ÷ 人数 = 1人分。`
+      });
+    };
+
+    const wpScene = (level) => level <= 3 ? wpBasicScene(level) : level === 4 ? wpScene4() : wpScene5();
+
+    const generateWordProblem = (level) => {
+      const s = wpScene(level);
+      const form = rPick(['equation', 'diagram', 'line']);
+      let raws, prompt, optionCols;
+      if (form === 'equation') {
+        prompt = '正しい 式は どれですか？';
+        optionCols = 2;
+        raws = s.eqOptions;
+      } else if (form === 'diagram') {
+        prompt = 'お話を 正しく 図に したものは どれですか？';
+        optionCols = 1;
+        raws = s.diagramOptions;
+      } else {
+        prompt = 'お話を 正しく 数直線に したものは どれですか？';
+        optionCols = 1;
+        raws = s.lineOptions;
+      }
+      const options = rShuffle(raws).map((o, i) => ({ ...o, id: FR_LABELS[i] }));
+      const cor = options.find(o => o.correct);
+      const text = `${s.text}\n${prompt}`;
+      return {
+        op: '文章問題', answerType: 'choice', text, options, correctIds: [cor.id],
+        answerText: form === 'equation' ? `${cor.id}　${cor.label}` : cor.id,
+        optionCols, ans: s.ans, equation: s.equation, unit: s.unit, wordForm: form,
+        wordHint: s.hint, n1: s.a, n2: s.b, key: text, recText: text.replace(/\n/g, ' '), writePanel: false
+      };
+    };
+
     const generateSingleProblemLocal = (type, level) => {
       let n1, n2, ans;
       switch (type) {
@@ -727,9 +1170,9 @@
         case 'div':
           if (level === 1) { n2 = Math.floor(Math.random() * 9) + 1; ans = Math.floor(Math.random() * 9) + 1; n1 = n2 * ans; return { n1, n2, op: '÷', ans }; }
           else if (level === 2) { n2 = Math.floor(Math.random() * 8) + 2; const rem = Math.floor(Math.random() * (n2 - 1)) + 1; ans = Math.floor(Math.random() * 9) + 1; n1 = n2 * ans + rem; return { n1, n2, op: '÷', ans, rem }; }
-          else if (level === 3) { n2 = Math.floor(Math.random() * 8) + 2; const rem = Math.floor(Math.random() * (n2 - 1)) + 1; const minAns = Math.ceil((100 - rem) / n2); const maxAns = Math.floor((999 - rem) / n2); ans = Math.floor(Math.random() * (maxAns - minAns + 1)) + minAns; n1 = n2 * ans + rem; return { n1, n2, op: '÷', ans, rem }; }
-          else if (level === 4) { n2 = Math.floor(Math.random() * 89) + 11; let rem = Math.floor(Math.random() * (n2 - 1)) + 1; let maxAns = Math.floor((99 - rem) / n2); if (maxAns < 1) { n2 = Math.floor(Math.random() * 40) + 11; rem = Math.floor(Math.random() * (n2 - 1)) + 1; maxAns = Math.floor((99 - rem) / n2); } ans = Math.floor(Math.random() * Math.max(1, maxAns)) + 1; n1 = n2 * ans + rem; return { n1, n2, op: '÷', ans, rem }; }
-          else { n2 = Math.floor(Math.random() * 89) + 11; const rem = Math.floor(Math.random() * (n2 - 1)) + 1; const minAns = Math.ceil((100 - rem) / n2); const maxAns = Math.floor((999 - rem) / n2); if (maxAns >= minAns) { ans = Math.floor(Math.random() * (maxAns - minAns + 1)) + minAns; } else { ans = minAns; } n1 = n2 * ans + rem; return { n1, n2, op: '÷', ans, rem }; }
+          else if (level === 3) { if (Math.random() < 0.5) { const pairs = []; for (let d = 2; d <= 9; d++) { for (let t = 2; t <= 9; t++) { if ((t * 10) % d === 0) pairs.push([t * 10, d]); } } const p = pairs[Math.floor(Math.random() * pairs.length)]; n1 = p[0]; n2 = p[1]; ans = n1 / n2; return { n1, n2, op: '÷', ans }; } else { n2 = Math.floor(Math.random() * 8) + 2; const maxAns = Math.floor(99 / n2); do { ans = Math.floor(Math.random() * (maxAns - 11 + 1)) + 11; n1 = n2 * ans; } while (n1 < 20 || n1 % 10 === 0); return { n1, n2, op: '÷', ans }; } }
+          else if (level === 4) { n2 = Math.floor(Math.random() * 8) + 2; const rem = Math.floor(Math.random() * (n2 - 1)) + 1; const minAns = Math.ceil((100 - rem) / n2); const maxAns = Math.floor((999 - rem) / n2); ans = Math.floor(Math.random() * (maxAns - minAns + 1)) + minAns; n1 = n2 * ans + rem; return { n1, n2, op: '÷', ans, rem }; }
+          else { if (Math.random() < 0.5) { n2 = Math.floor(Math.random() * 89) + 11; let rem = Math.floor(Math.random() * (n2 - 1)) + 1; let maxAns = Math.floor((99 - rem) / n2); if (maxAns < 1) { n2 = Math.floor(Math.random() * 40) + 11; rem = Math.floor(Math.random() * (n2 - 1)) + 1; maxAns = Math.floor((99 - rem) / n2); } ans = Math.floor(Math.random() * Math.max(1, maxAns)) + 1; n1 = n2 * ans + rem; return { n1, n2, op: '÷', ans, rem }; } else { n2 = Math.floor(Math.random() * 89) + 11; const rem = Math.floor(Math.random() * (n2 - 1)) + 1; const minAns = Math.ceil((100 - rem) / n2); const maxAns = Math.floor((999 - rem) / n2); if (maxAns >= minAns) { ans = Math.floor(Math.random() * (maxAns - minAns + 1)) + minAns; } else { ans = minAns; } n1 = n2 * ans + rem; return { n1, n2, op: '÷', ans, rem }; } }
         case 'number_line': {
           let text = '？にあてはまる 数を こたえましょう。';
           let count = Math.floor(Math.random() * 3) + 6;
@@ -874,49 +1317,8 @@
              return { op:'時刻と時間', text:`${h1}時 ${m1}分 から ${h2}時 ${m2}分 までは、\n何時間 何分 ですか？`, h1, m1, h2, m2, ans1:dh, ans2:dm, answerType:'duration' };
           }
         }
-        case 'word_problem': {
-          let text = '', ans = 0, equation = '';
-          let actualLevel = level; if (level === 5) actualLevel = Math.floor(Math.random() * 4) + 1;
-
-          if (actualLevel === 1) { 
-            const templates = [
-              () => { const a = Math.floor(Math.random() * 5) + 1; const b = Math.floor(Math.random() * 4) + 1; return { text: `公園に 子供が ${a}人 います。\nあとから ${b}人 来ました。\n子供は ぜんぶで 何人に なりましたか？`, ans: a + b, equation: `${a} + ${b} = ${a + b}` }; },
-              () => { const a = Math.floor(Math.random() * 5) + 5; const b = Math.floor(Math.random() * 4) + 1; return { text: `りんごが ${a}こ あります。\n${b}こ 食べました。\nのこりは 何こですか？`, ans: a - b, equation: `${a} - ${b} = ${a - b}` }; },
-              () => { const a = Math.floor(Math.random() * 5) + 1; const b = Math.floor(Math.random() * 5) + 1; return { text: `あかい くるまが ${a}だい、あおい くるまが ${b}だい あります。\nくるまは あわせて 何だいに なりますか？`, ans: a + b, equation: `${a} + ${b} = ${a + b}` }; },
-              () => { const a = Math.floor(Math.random() * 5) + 5; const b = Math.floor(Math.random() * 4) + 1; return { text: `えんぴつを ${a}本 もっています。\nおとうとに ${b}本 あげました。\nのこりは 何本ですか？`, ans: a - b, equation: `${a} - ${b} = ${a - b}` }; },
-              () => { const a = Math.floor(Math.random() * 5) + 1; const b = Math.floor(Math.random() * 5) + 1; return { text: `おさらの上に クッキーが ${a}こ あります。\nお母さんが ${b}こ もってきて くれました。\nクッキーは ぜんぶで 何こですか？`, ans: a + b, equation: `${a} + ${b} = ${a + b}` }; }
-            ];
-            const p = templates[Math.floor(Math.random() * templates.length)](); text = p.text; ans = p.ans; equation = p.equation;
-          } else if (actualLevel === 2) { 
-            const templates = [
-              () => { const a = Math.floor(Math.random() * 40) + 10; const b = Math.floor(Math.random() * 40) + 10; return { text: `本を ${a + b}ページ 読みます。\nきょう ${a}ページ 読みました。\nまだ 何ページ のこっていますか？`, ans: b, equation: `${a + b} - ${a} = ${b}` }; },
-              () => { const a = Math.floor(Math.random() * 20) + 20; const b = Math.floor(Math.random() * 15) + 5; return { text: `えんそくに ${a}人 行きます。\n男の子は ${b}人です。\n女の子は 何人ですか？`, ans: a - b, equation: `${a} - ${b} = ${a - b}` }; },
-              () => { const a = Math.floor(Math.random() * 8) + 2; const b = Math.floor(Math.random() * 8) + 2; return { text: `1はこに チョコレートが ${a}こ 入っています。\n${b}はこ 買うと、ぜんぶで 何こに なりますか？`, ans: a * b, equation: `${a} × ${b} = ${a * b}` }; },
-              () => { const a = Math.floor(Math.random() * 8) + 2; const b = Math.floor(Math.random() * 8) + 2; return { text: `1日に ${a}まいずつ おりがみを おります。\n${b}日たつと、おりがみは ぜんぶで 何まい おれますか？`, ans: a * b, equation: `${a} × ${b} = ${a * b}` }; },
-              () => { const a = Math.floor(Math.random() * 30) + 20; const b = Math.floor(Math.random() * 20) + 10; return { text: `いちごが ${a}こ あります。\nともだちから ${b}こ もらいました。\nいちごは ぜんぶで 何こに なりましたか？`, ans: a + b, equation: `${a} + ${b} = ${a + b}` }; }
-            ];
-            const p = templates[Math.floor(Math.random() * templates.length)](); text = p.text; ans = p.ans; equation = p.equation;
-          } else if (actualLevel === 3) { 
-            const templates = [
-              () => { const a = Math.floor(Math.random() * 300) + 100; const b = Math.floor(Math.random() * 200) + 100; return { text: `1さつ ${a}円の ノートと、1本 ${b}円の えんぴつを 買いました。\nあわせて 何円に なりますか？`, ans: a + b, equation: `${a} + ${b} = ${a + b}` }; },
-              () => { const a = Math.floor(Math.random() * 300) + 500; const b = Math.floor(Math.random() * 200) + 100; return { text: `${a}円 もって 買い物に 行き、${b}円の 本を 買いました。\nおつりは 何円ですか？`, ans: a - b, equation: `${a} - ${b} = ${a - b}` }; },
-              () => { const a = Math.floor(Math.random() * 8) + 2; const b = Math.floor(Math.random() * 15) + 10; return { text: `1はこに クッキーが ${a}まい 入っています。\n${b}はこ 買うと、ぜんぶで 何まいですか？`, ans: a * b, equation: `${a} × ${b} = ${a * b}` }; },
-              () => { const b = Math.floor(Math.random() * 8) + 2; const ans_ = Math.floor(Math.random() * 8) + 2; return { text: `${ans_ * b}この あめを、${b}人で 同じ 数ずつ 分けます。\n1人分は 何こに なりますか？`, ans: ans_, equation: `${ans_ * b} ÷ ${b} = ${ans_}` }; },
-              () => { const b = Math.floor(Math.random() * 8) + 2; const ans_ = Math.floor(Math.random() * 8) + 2; return { text: `色紙が ${ans_ * b}まい あります。\n1人に ${b}まいずつ 配ると、何人に 配れますか？`, ans: ans_, equation: `${ans_ * b} ÷ ${b} = ${ans_}` }; }
-            ];
-            const p = templates[Math.floor(Math.random() * templates.length)](); text = p.text; ans = p.ans; equation = p.equation;
-          } else { 
-            const templates = [
-              () => { const a = Math.floor(Math.random() * 800) + 100; const b = Math.floor(Math.random() * 8) + 2; return { text: `1さつ ${a}円の じしょを ${b}さつ 買います。\n代金は 何円に なりますか？`, ans: a * b, equation: `${a} × ${b} = ${a * b}` }; },
-              () => { const b = Math.floor(Math.random() * 8) + 2; const ans_ = Math.floor(Math.random() * 30) + 10; return { text: `${ans_ * b}円を もって 買い物に 行き、1こ ${b}円の おかしを 買えるだけ 買います。\nおかしは 何こ 買えますか？`, ans: ans_, equation: `${ans_ * b} ÷ ${b} = ${ans_}` }; },
-              () => { const b = Math.floor(Math.random() * 8) + 2; const ans_ = Math.floor(Math.random() * 20) + 10; return { text: `${ans_ * b}この ボールを、1はこに ${b}こずつ 入れていきます。\nはこは ぜんぶで 何こ できますか？`, ans: ans_, equation: `${ans_ * b} ÷ ${b} = ${ans_}` }; },
-              () => { const a = Math.floor(Math.random() * 50) + 100; const b = Math.floor(Math.random() * 50) + 100; return { text: `長さが ${a}cmの リボンと、長さが ${b}cmの リボンが あります。\n2つの リボンの 長さを あわせると、何cmに なりますか？`, ans: a + b, equation: `${a} + ${b} = ${a + b}` }; },
-              () => { const b = Math.floor(Math.random() * 8) + 2; const ans_ = Math.floor(Math.random() * 40) + 10; return { text: `おかしが ${ans_ * b}こ あります。\nこれを ${b}ふくろに 同じ 数ずつ 分けて 入れます。\n1つの ふくろに 何こ 入りますか？`, ans: ans_, equation: `${ans_ * b} ÷ ${b} = ${ans_}` }; }
-            ];
-            const p = templates[Math.floor(Math.random() * templates.length)](); text = p.text; ans = p.ans; equation = p.equation;
-          }
-          return { op: '文章問題', text, ans, equation, n1: 0, n2: 0, answerType: 'integer' };
-        }
+        case 'word_problem':
+          return generateWordProblem(level);
         case 'approx': {
           let text = '';
           let ans = 0;
@@ -1021,15 +1423,29 @@
     // do...while で判定していたため、text/ans を持たない問題(長さ等)で
     // `undefined === undefined` が常に true になり、無限ループしていた。
     // 署名比較に変え、さらに試行回数の上限を設けて無限ループを防ぐ。
+    // 直近に出した問題の署名を種類・レベルごとに覚えておき、同じ問題が
+    // 短い間隔で繰り返されないようにする(直近5問まで避ける)。
+    const recentProblemSigs = {};
     const generateProblem = (type, level, prevProblem = null) => {
-      let newProblem = generateSingleProblemLocal(type, level);
-      if (!prevProblem) return newProblem;
+      const key = type + '|' + level;
+      const recent = recentProblemSigs[key] || (recentProblemSigs[key] = []);
+      const avoid = new Set(recent);
+      if (prevProblem) avoid.add(problemSignature(prevProblem));
 
-      const prevSig = problemSignature(prevProblem);
-      for (let i = 0; i < 30; i++) {
-        if (problemSignature(newProblem) !== prevSig) break;
+      let newProblem = generateSingleProblemLocal(type, level);
+      // まず直近5問すべてと被らない問題を探す。
+      for (let i = 0; i < 50 && avoid.has(problemSignature(newProblem)); i++) {
         newProblem = generateSingleProblemLocal(type, level);
       }
+      // 候補が少ないレベルで見つからなければ、直前の1問だけを避ける条件に緩める。
+      if (avoid.has(problemSignature(newProblem)) && recent.length > 0) {
+        const lastSig = prevProblem ? problemSignature(prevProblem) : recent[recent.length - 1];
+        for (let i = 0; i < 30 && problemSignature(newProblem) === lastSig; i++) {
+          newProblem = generateSingleProblemLocal(type, level);
+        }
+      }
+      recent.push(problemSignature(newProblem));
+      while (recent.length > 5) recent.shift();
       return newProblem;
     };
 
@@ -1418,7 +1834,157 @@
       );
     };
 
+    // 文章問題の図(テープ図)の選択肢を描く
+    const WordDiagram = ({ spec }) => {
+      const x0 = 40, W = 560, y = 62, h = 64;
+      const colors = ['#93c5fd', '#fca5a5', '#fde68a', '#86efac', '#c4b5fd'];
+      let segs;
+      if (spec.type === 'equal' && spec.count > 8) {
+        // 個数が多いときは「3つ + … + 1つ」に省略し、個数は note で示す
+        segs = [0, 1, 2].map(i => ({ label: spec.each, w: W * 0.22, color: colors[i % colors.length] }));
+        segs.push({ label: '…', w: W * 0.12, color: '#f3f4f6' });
+        segs.push({ label: spec.each, w: W * 0.22, color: colors[3 % colors.length] });
+      } else if (spec.type === 'equal') {
+        segs = Array.from({ length: spec.count }).map((_, i) => ({ label: spec.each, w: W / spec.count, color: colors[i % colors.length] }));
+      } else {
+        const raw = spec.segs.map(sg => Math.sqrt(Math.max(1, sg.w)));
+        const sum = raw.reduce((t, v) => t + v, 0);
+        segs = spec.segs.map((sg, i) => ({ label: sg.label, w: Math.max(84, W * raw[i] / sum), color: colors[i % colors.length] }));
+        const totalW = segs.reduce((t, sg) => t + sg.w, 0);
+        segs = segs.map(sg => ({ ...sg, w: sg.w * W / totalW }));
+      }
+      let cx = x0;
+      const rects = segs.map((sg, i) => {
+        const r = (
+          <g key={i}>
+            <rect x={cx} y={y} width={sg.w} height={h} fill={sg.color} stroke="#374151" strokeWidth="3" />
+            <text x={cx + sg.w / 2} y={y + h / 2 + 12} textAnchor="middle" fontSize={segs.length > 6 ? 26 : 34} fontWeight="bold" fill="#1f2937">{sg.label}</text>
+          </g>
+        );
+        cx += sg.w;
+        return r;
+      });
+      return (
+        <svg viewBox="0 0 640 160" className="w-full max-w-[560px] mx-auto">
+          <line x1={x0} y1={44} x2={x0 + W} y2={44} stroke="#374151" strokeWidth="3" />
+          <line x1={x0} y1={34} x2={x0} y2={54} stroke="#374151" strokeWidth="3" />
+          <line x1={x0 + W} y1={34} x2={x0 + W} y2={54} stroke="#374151" strokeWidth="3" />
+          <text x={x0 + W / 2} y={30} textAnchor="middle" fontSize="34" fontWeight="bold" fill="#1f2937">{spec.total}</text>
+          {rects}
+          {spec.note && <text x={x0 + W / 2} y={152} textAnchor="middle" fontSize="26" fontWeight="bold" fill="#dc2626">{spec.note}</text>}
+        </svg>
+      );
+    };
+
+    // 文章問題の数直線の選択肢を描く
+    const WordLine = ({ spec }) => {
+      const x0 = 50, x1 = 590, y = 118;
+      const arc = (xa, xb, label, key) => {
+        const mx = (xa + xb) / 2;
+        const dir = xb >= xa ? 1 : -1;
+        return (
+          <g key={key}>
+            <path d={`M ${xa} ${y - 14} Q ${mx} ${y - 86} ${xb} ${y - 14}`} fill="none" stroke="#dc2626" strokeWidth="4" />
+            <polygon points={`${xb},${y - 8} ${xb - dir * 14},${y - 24} ${xb - dir * 2},${y - 30}`} fill="#dc2626" />
+            {label && <text x={mx} y={y - 66} textAnchor="middle" fontSize="30" fontWeight="bold" fill="#dc2626">{label}</text>}
+          </g>
+        );
+      };
+      const tick = (x, label, key) => (
+        <g key={key}>
+          <line x1={x} y1={y - 12} x2={x} y2={y + 12} stroke="#374151" strokeWidth="3.5" />
+          {label !== null && label !== undefined && (
+            <text x={x} y={y + 46} textAnchor="middle" fontSize="32" fontWeight="bold" fill="#1f2937">{label}</text>
+          )}
+        </g>
+      );
+      let body = null;
+      if (spec.type === 'jump') {
+        const end = spec.start + spec.delta;
+        const maxV = Math.max(spec.start, end, 1) * 1.12;
+        const X = (v) => x0 + (x1 - x0) * v / maxV;
+        body = (
+          <React.Fragment>
+            {tick(X(0), end === 0 ? null : (spec.start === 0 && spec.startLabel ? spec.startLabel : '0'), 't0')}
+            {spec.start !== 0 && tick(X(spec.start), spec.startLabel || String(spec.start), 'ts')}
+            {tick(X(end), spec.end, 'te')}
+            {arc(X(spec.start), X(end), spec.deltaLabel || `${spec.delta >= 0 ? '+' : '−'}${Math.abs(spec.delta)}`, 'a')}
+          </React.Fragment>
+        );
+      } else if (spec.type === 'jumps' && spec.count > 8) {
+        // 回数が多いときは「3回 + … + 最後」に省略し、回数は下に示す
+        const segW = (x1 - x0) / 5;
+        body = (
+          <React.Fragment>
+            {tick(x0, '0', 't0')}
+            {[0, 1, 2].map(i => arc(x0 + segW * i, x0 + segW * (i + 1), i === 0 ? (spec.stepLabel || `+${spec.step}`) : null, `a${i}`))}
+            {[1, 2, 3].map(i => tick(x0 + segW * i, i === 1 ? String(spec.step) : null, `t${i}`))}
+            <text x={x0 + segW * 3.5} y={y + 10} textAnchor="middle" fontSize="34" fontWeight="bold" fill="#1f2937">…</text>
+            {arc(x0 + segW * 4, x1, null, 'aLast')}
+            {tick(x1, spec.end, 'tLast')}
+            <text x={(x0 + x1) / 2} y={y + 82} textAnchor="middle" fontSize="26" fontWeight="bold" fill="#dc2626">{spec.count}回分</text>
+          </React.Fragment>
+        );
+      } else if (spec.type === 'jumps') {
+        const total = spec.step * spec.count;
+        const X = (v) => x0 + (x1 - x0) * v / (total * 1.08);
+        body = (
+          <React.Fragment>
+            {Array.from({ length: spec.count + 1 }).map((_, i) =>
+              tick(X(spec.step * i), i === 0 ? '0' : i === 1 ? String(spec.step) : i === spec.count ? spec.end : null, `t${i}`))}
+            {Array.from({ length: spec.count }).map((_, i) =>
+              arc(X(spec.step * i), X(spec.step * (i + 1)), i === 0 ? (spec.stepLabel || `+${spec.step}`) : null, `a${i}`))}
+          </React.Fragment>
+        );
+      } else if (spec.type === 'mark') {
+        // 0から全体までの中で、割合の位置に印をつける(割合・分数倍)
+        const xp = x0 + (x1 - x0) * spec.ratio;
+        body = (
+          <React.Fragment>
+            {tick(x0, '0', 't0')}
+            {tick(xp, spec.posLabel, 'tp')}
+            {tick(x1, spec.totalLabel, 't1')}
+            {arc(x0, xp, spec.note, 'a')}
+          </React.Fragment>
+        );
+      } else if (spec.count > 8) {
+        // 等分の数が多いときは「3つ + … + 最後」に省略し、等分数は note で示す
+        const segW = (x1 - x0) / 5;
+        body = (
+          <React.Fragment>
+            {tick(x0, '0', 't0')}
+            {[0, 1, 2].map(i => arc(x0 + segW * i, x0 + segW * (i + 1), i === 0 ? spec.each : null, `a${i}`))}
+            {[1, 2, 3].map(i => tick(x0 + segW * i, null, `t${i}`))}
+            <text x={x0 + segW * 3.5} y={y + 10} textAnchor="middle" fontSize="34" fontWeight="bold" fill="#1f2937">…</text>
+            {arc(x0 + segW * 4, x1, null, 'aLast')}
+            {tick(x1, spec.totalLabel, 'tLast')}
+            {spec.note && <text x={(x0 + x1) / 2} y={y + 82} textAnchor="middle" fontSize="26" fontWeight="bold" fill="#dc2626">{spec.note}</text>}
+          </React.Fragment>
+        );
+      } else {
+        // divide: 0からtotalまでをcount等分
+        const X = (i) => x0 + (x1 - x0) * i / spec.count;
+        body = (
+          <React.Fragment>
+            {Array.from({ length: spec.count + 1 }).map((_, i) =>
+              tick(X(i), i === 0 ? '0' : i === spec.count ? spec.totalLabel : null, `t${i}`))}
+            {Array.from({ length: spec.count }).map((_, i) =>
+              arc(X(i), X(i + 1), i === 0 ? spec.each : null, `a${i}`))}
+          </React.Fragment>
+        );
+      }
+      return (
+        <svg viewBox="0 0 640 212" className="w-full max-w-[560px] mx-auto">
+          <line x1={x0 - 24} y1={y} x2={x1 + 24} y2={y} stroke="#374151" strokeWidth="4" strokeLinecap="round" />
+          <polygon points={`${x1 + 34},${y} ${x1 + 14},${y - 9} ${x1 + 14},${y + 9}`} fill="#374151" />
+          {body}
+        </svg>
+      );
+    };
+
     const FracOption = ({ opt, compact }) => {
+      if (opt.kind === 'wordDiagram') return <WordDiagram spec={opt.spec} />;
+      if (opt.kind === 'wordLine') return <WordLine spec={opt.spec} />;
       if (opt.kind === 'shape') return <FracShape shape={opt.shape} cuts={opt.cuts} filled={opt.filled} />;
       if (opt.kind === 'line') return <FracLine d={opt.d} maxV={opt.maxV} k={opt.k} />;
       if (opt.kind === 'frac') return <StackedFrac n={opt.n} d={opt.d} size={compact ? 'sm' : 'md'} />;
@@ -1714,13 +2280,14 @@
       const [dailyComment, setDailyComment] = useState('');
       const [unlockedMessages, setUnlockedMessages] = useState([]);
       const [isDrumrolling, setIsDrumrolling] = useState(false);
+      const [soundOn, setSoundOn] = useState(() => isSoundEnabled());
       const [drumrollCandidate, setDrumrollCandidate] = useState('');
       const dragItem = useRef(null); const dragNode = useRef(null);
 
       useEffect(() => { localStorage.setItem('sansu_button_order_v2', JSON.stringify(order)); }, [order]);
       
       useEffect(() => {
-        const records = JSON.parse(localStorage.getItem('sansu_records') || '{}');
+        const records = safeGetJSON('sansu_records', {});
         const calcTypeTotal = (k) => Object.values(records[k]||{}).reduce((sum, lv) => sum + Object.keys(lv).filter(key=>key.endsWith('_points')).reduce((s, key)=>s+lv[key],0), 0);
         
         const today = new Date();
@@ -1731,6 +2298,7 @@
 
         const lastVisitDate = localStorage.getItem('sansu_last_visit_date');
         let currentStreak = parseInt(localStorage.getItem('sansu_access_streak') || '1', 10);
+        if (!Number.isFinite(currentStreak) || currentStreak < 1) currentStreak = 1;
 
         if (lastVisitDate === yesterdayStr) {
           currentStreak += 1;
@@ -1775,14 +2343,14 @@
         setTypePoints(pts);
 
         const totalAllPoints = Object.values(pts).reduce((a, b) => a + b, 0);
-        const notified = JSON.parse(localStorage.getItem('sansu_notified_unlocks') || '[]');
+        const notified = safeGetJSON('sansu_notified_unlocks', []);
         const newMessages = [];
         const unlockMap = {
           word_problem: { label: '文章問題', pt: 100 },
           length: { label: '長さ', pt: 200 },
-          approx: { label: 'がい数', pt: 300 },
-          number_line: { label: '数直線', pt: 400 },
-          unit: { label: '単位', pt: 500 }
+          number_line: { label: '数直線', pt: 300 },
+          unit: { label: '単位', pt: 400 },
+          approx: { label: 'がい数', pt: 500 }
         };
 
         Object.keys(unlockMap).forEach(key => {
@@ -1803,18 +2371,24 @@
       const unlockConditions = {
         word_problem: 100,
         length: 200,
-        approx: 300,
-        number_line: 400,
-        unit: 500,
+        number_line: 300,
+        unit: 400,
+        approx: 500,
         clock: 0
       };
 
       const isUnlocked = (key) => {
         if (unlockConditions[key] === undefined) return true;
-        return totalAllPoints >= unlockConditions[key];
+        if (totalAllPoints >= unlockConditions[key]) return true;
+        // 一度解放されたものは閉じない（解放順の変更前から開いていた子を守る）
+        const notifiedUnlocks = safeGetJSON('sansu_notified_unlocks', []);
+        if (Array.isArray(notifiedUnlocks) && notifiedUnlocks.includes(key)) return true;
+        if ((typePoints[key] || 0) > 0) return true;
+        return false;
       };
 
       const playDrumrollSound = () => {
+        if (!isSoundEnabled()) return;
         try {
           const AudioContext = window.AudioContext || window.webkitAudioContext;
           if (!AudioContext) return;
@@ -1869,6 +2443,12 @@
 
       return (
         <div className="relative flex flex-col items-center justify-center min-h-screen bg-amber-50 p-6 print:hidden">
+          <button
+            onClick={() => { const next = !soundOn; setSoundOn(next); setSoundEnabled(next); }}
+            className="absolute top-4 left-4 md:top-6 md:left-6 bg-white hover:bg-amber-100 text-amber-700 font-bold py-2 px-4 rounded-xl shadow-[0_4px_0_#d97706] active:shadow-[0_0px_0_#d97706] active:translate-y-[4px] flex items-center gap-2 transition-all z-10 border-2 border-amber-200"
+          >
+            <span>{soundOn ? '🔊' : '🔇'}</span> <span className="hidden sm:inline">音 {soundOn ? 'オン' : 'オフ'}</span><span className="sm:hidden">{soundOn ? 'オン' : 'オフ'}</span>
+          </button>
           <button 
             onClick={() => setView('records')}
             className="absolute top-4 right-4 md:top-6 md:right-6 bg-amber-400 hover:bg-amber-500 text-white font-bold py-2 px-4 rounded-xl shadow-[0_4px_0_#d97706] active:shadow-[0_0px_0_#d97706] active:translate-y-[4px] flex items-center gap-2 transition-all z-10"
@@ -2023,7 +2603,7 @@
       const [startEscLv, setStartEscLv] = useState(1);
 
       useEffect(() => {
-        const loadedRecords = JSON.parse(localStorage.getItem('sansu_records') || '{}');
+        const loadedRecords = safeGetJSON('sansu_records', {});
         setTypeRecords(loadedRecords[type] || {});
         setStartEscLv(getLastEscalationLevel(type));
       }, [type]);
@@ -2183,7 +2763,7 @@
       const [records, setRecords] = useState({});
 
       useEffect(() => {
-        const loadedRecords = JSON.parse(localStorage.getItem('sansu_records') || '{}');
+        const loadedRecords = safeGetJSON('sansu_records', {});
         setRecords(loadedRecords[type]?.[level] || {});
       }, [type, level]);
 
@@ -2316,9 +2896,13 @@
 
       // ---- 文章問題 ----
       if (op === '文章問題') {
-        const m = String(p.equation || '').match(/ ([+\-×÷]) /);
-        const cue = m ? { '+': 'あわせる・ふえる → たし算', '-': 'のこり・ちがい・へる → ひき算', '×': '同じ 数が いくつ分 → かけ算', '÷': '同じ 数ずつ 分ける・何こ分 → わり算' }[m[1]] : null;
-        return cue ? `「何を もとめるか」に 線を ひこう。\nこの 問題は 「${cue}」 で とけるよ。` : `「何を もとめるか」に 線を ひいて、 数を 見つけよう。`;
+        if (p.wordHint) return p.wordHint;
+        const m = String(p.equation || '').match(/ ([+\-−×÷]) /);
+        const cue = m ? { '+': 'あわせる・ふえる → たし算', '-': 'のこり・ちがい・へる → ひき算', '−': 'のこり・ちがい・へる → ひき算', '×': '同じ 数が いくつ分 → かけ算', '÷': '同じ 数ずつ 分ける・何こ分 → わり算' }[m[1]] : null;
+        const look = p.wordForm === 'diagram' ? '図の 中で、 わかっている 数と 「？」の 場所を 見よう。'
+          : p.wordForm === 'line' ? '数直線で、 はじめの 数と 矢じるしの 向き・大きさを 見よう。'
+          : '「何を もとめるか」に 線を ひこう。';
+        return cue ? `${look}\nこの 問題は 「${cue}」 で とけるよ。` : `${look}\n数を 見つけよう。`;
       }
 
       // ---- がい数 ----
@@ -2403,7 +2987,7 @@
       const [score, setScore] = useState(0); const [currentProblemMistakes, setCurrentProblemMistakes] = useState(0); 
       const [countdown, setCountdown] = useState(3); const [startTime, setStartTime] = useState(null);
       const [now, setNow] = useState(null); const [mistakes, setMistakes] = useState(0);
-      const isFinishedRef = useRef(false); const canvasRef = useRef(null); const [clearKey, setClearKey] = useState(Date.now());
+      const isFinishedRef = useRef(false); const earnedPointsRef = useRef(0); const canvasRef = useRef(null); const [clearKey, setClearKey] = useState(Date.now());
       const lastActionTimeRef = useRef(Date.now());
       const [showHint, setShowHint] = useState(false);
       const [selected, setSelected] = useState([]);
@@ -2418,8 +3002,8 @@
       const isMissing = problem.op === '虫食い算';
       const isDecimal = problem.op === '小数';
       const hintText = isClock ? null : getHintText(problem);
-      const isChoice = (isFraction || isMissing || isDecimal) && (problem.answerType === 'choice' || problem.answerType === 'multi');
-      const hasRightPanel = !isNumberLine && !isLength && !isUnit && !isApprox && !isClock && !((isFraction || isMissing || isDecimal) && !problem.writePanel);
+      const isChoice = (isFraction || isMissing || isDecimal || isWordProblem) && (problem.answerType === 'choice' || problem.answerType === 'multi');
+      const hasRightPanel = !isNumberLine && !isLength && !isUnit && !isApprox && !isClock && !((isFraction || isMissing || isDecimal || isWordProblem) && !problem.writePanel);
 
       const renderCorrectAnswer = (p) => {
         if (p.op === '小数' && (p.answerType === 'choice' || p.answerType === 'multi')) return <span><FracText text={p.answerText} /></span>;
@@ -2427,8 +3011,9 @@
         if (p.op === '文章問題') {
           return (
             <div className="flex flex-col gap-1 text-xl">
+              {p.answerType === 'choice' && <span>{p.answerText}</span>}
               <span className="text-gray-500 font-normal text-sm">しき: {p.equation}</span>
-              <span>こたえ: {p.ans}</span>
+              <span>こたえ: {p.ans}{p.unit || ''}</span>
             </div>
           );
         } else if (p.answerType === 'fraction_proper' || p.answerType === 'fraction_improper') {
@@ -2539,7 +3124,7 @@
           let activeLevel = isEscalation ? currentEscLevel : level;
           let nextLevel = activeLevel;
 
-          if (isEscalation) {
+          if (isEscalation && currentProblemMistakes < 2) {
             const newStreak = streak + 1;
             if (newStreak >= 15 && currentEscLevel < 5) {
               nextLevel = currentEscLevel + 1;
@@ -2553,15 +3138,15 @@
             }
           }
 
-          if (!isFinishedRef.current) addPoints(type, activeLevel, course.mode, course.value, 1 * activeLevel); 
+          if (!isFinishedRef.current) { addPoints(type, activeLevel, course.mode, course.value, 1 * activeLevel); earnedPointsRef.current += 1 * activeLevel; } 
           
           if (course.mode === 'count' && newScore >= course.value) {
             isFinishedRef.current = true; const finalTime = Math.floor((Date.now() - startTime) / 1000);
             setTimeout(() => {
               const isNew = saveRecord(type, activeLevel, 'count', course.value, finalTime);
               let bp = isNew ? 10 * activeLevel : 0; const acb = checkAndApplyAllClearBonus(type, activeLevel); bp += acb;
-              if (bp > 0) addPoints(type, activeLevel, 'count', course.value, bp);
-              setResult({ score: newScore, timeElapsed: finalTime, mode: 'count', value: course.value, isNewRecord: isNew, earnedPoints: (newScore * activeLevel) + bp });
+              if (bp > 0) { addPoints(type, activeLevel, 'count', course.value, bp); earnedPointsRef.current += bp; }
+              setResult({ score: newScore, timeElapsed: finalTime, mode: 'count', value: course.value, isNewRecord: isNew, earnedPoints: earnedPointsRef.current });
               setView('result');
             }, delayTime);
           } else {
@@ -2583,17 +3168,17 @@
           setFocusedInput(problem.answerType==='fraction_proper'||problem.answerType==='fraction_improper'?'num':problem.answerType==='fraction_mixed'?'int':problem.answerType==='length_cm'||problem.answerType==='length_cm_mm'?'cm':problem.answerType==='length_mm'?'mm':problem.answerType==='unit_composite_from_small'||problem.answerType==='unit_large'||problem.answerType==='unit_small'||problem.answerType==='unit_small_from_composite'||problem.answerType==='clock'||problem.answerType==='clock_read'||problem.answerType==='duration'?'unit1':problem.answerType==='approx_range'?'approx1':'ans');
           const newMistakes = mistakes + 1; setMistakes(newMistakes); setCurrentProblemMistakes(prev => prev + 1);
           
-          const wrongDelayTime = isWordProblem ? 3000 : 500;
+          const wrongDelayTime = isWordProblem ? 1000 : 500;
           if (newMistakes >= 3) {
             isFinishedRef.current = true;
             if (isEscalation) {
               const finalTime = startTime ? Math.floor((Date.now() - startTime) / 1000) : 0;
               saveEscalationResult(type, currentEscLevel, course.value, score, finalTime);
             }
-            setTimeout(() => { setResult({ isGameOver: true, reason: 'mistakes', earnedPoints: score * (isEscalation ? currentEscLevel : level), finalEscLevel: isEscalation ? currentEscLevel : null }); setView('result'); }, wrongDelayTime);
+            setTimeout(() => { setResult({ isGameOver: true, reason: 'mistakes', earnedPoints: earnedPointsRef.current, finalEscLevel: isEscalation ? currentEscLevel : null }); setView('result'); }, wrongDelayTime);
           } else { setTimeout(() => setStatus('idle'), wrongDelayTime); }
         }
-      }, [userInput, userInputRem, userInputCm, userInputMm, userInputUnit1, userInputUnit2, userInputApprox1, userInputApprox2, userInputNum, userInputDen, userInputInt, problem, status, score, course, startTime, setResult, setView, mistakes, type, level, isWordProblem, isEscalation, currentEscLevel, streak, selected]);
+      }, [userInput, userInputRem, userInputCm, userInputMm, userInputUnit1, userInputUnit2, userInputApprox1, userInputApprox2, userInputNum, userInputDen, userInputInt, problem, status, score, course, startTime, setResult, setView, mistakes, type, level, isWordProblem, isEscalation, currentEscLevel, streak, selected, currentProblemMistakes]);
 
       useEffect(() => {
         const initialLevel = isEscalation ? getLastEscalationLevel(type) : level;
@@ -2603,7 +3188,7 @@
         const newProb = generateProblem(type, initialLevel); setProblem(newProb);
         setUserInput(''); setUserInputRem(''); setUserInputNum(''); setUserInputDen(''); setUserInputInt(''); setUserInputCm(''); setUserInputMm(''); setUserInputUnit1(''); setUserInputUnit2(''); setUserInputApprox1(''); setUserInputApprox2(''); setSelected([]);
         setFocusedInput(newProb.answerType==='fraction_proper'||newProb.answerType==='fraction_improper'?'num':newProb.answerType==='fraction_mixed'?'int':newProb.answerType==='length_cm'||newProb.answerType==='length_cm_mm'?'cm':newProb.answerType==='length_mm'?'mm':newProb.answerType==='unit_composite_from_small'||newProb.answerType==='unit_large'||newProb.answerType==='unit_small'||newProb.answerType==='unit_small_from_composite'||newProb.answerType==='clock'||newProb.answerType==='clock_read'||newProb.answerType==='duration'?'unit1':newProb.answerType==='approx_range'?'approx1':'ans');
-        setStatus('idle'); setScore(0); setCountdown(3); setStartTime(null); setNow(null); setMistakes(0); setCurrentProblemMistakes(0); setClearKey(Date.now()); isFinishedRef.current = false;
+        setStatus('idle'); setScore(0); earnedPointsRef.current = 0; setCountdown(3); setStartTime(null); setNow(null); setMistakes(0); setCurrentProblemMistakes(0); setClearKey(Date.now()); isFinishedRef.current = false;
         setShowHint(false);
         const timer = setInterval(() => { setCountdown(prev => { if (prev <= 1) { clearInterval(timer); const t = Date.now(); setStartTime(t); setNow(t); return null; } return prev - 1; }); }, 1000);
         return () => clearInterval(timer);
@@ -2617,7 +3202,7 @@
 
       useEffect(() => {
         if (countdown !== null) return;
-        const timer = setInterval(() => { setNow(Date.now()); if (!isFinishedRef.current && Date.now() - lastActionTimeRef.current >= 5 * 60 * 1000) { isFinishedRef.current = true; setResult({ isGameOver: true, reason: 'timeout_idle', earnedPoints: 0 }); setView('result'); } }, 100);
+        const timer = setInterval(() => { setNow(Date.now()); if (!isFinishedRef.current && Date.now() - lastActionTimeRef.current >= 5 * 60 * 1000) { isFinishedRef.current = true; setResult({ isGameOver: true, reason: 'timeout_idle', earnedPoints: earnedPointsRef.current }); setView('result'); } }, 100);
         return () => clearInterval(timer);
       }, [countdown, setView, setResult]);
 
@@ -2632,14 +3217,14 @@
             saveEscalationResult(type, activeLevel, course.value, score, course.value);
           }
           if (score === 0) {
-            setResult({ isGameOver: true, reason: 'timeout_zero', earnedPoints: 0, finalEscLevel: isEscalation ? currentEscLevel : null });
+            setResult({ isGameOver: true, reason: 'timeout_zero', earnedPoints: earnedPointsRef.current, finalEscLevel: isEscalation ? currentEscLevel : null });
             setView('result');
             return;
           }
           const isNew = saveRecord(type, activeLevel, 'time', course.value, score);
           let bp = isNew ? 10 * activeLevel : 0; const acb = checkAndApplyAllClearBonus(type, activeLevel); bp += acb;
-          if (bp > 0) addPoints(type, activeLevel, 'time', course.value, bp);
-          setResult({ score, timeElapsed: course.value, mode: 'time', value: course.value, isNewRecord: isNew, earnedPoints: (score * activeLevel) + bp, finalEscLevel: isEscalation ? currentEscLevel : null });
+          if (bp > 0) { addPoints(type, activeLevel, 'time', course.value, bp); earnedPointsRef.current += bp; }
+          setResult({ score, timeElapsed: course.value, mode: 'time', value: course.value, isNewRecord: isNew, earnedPoints: earnedPointsRef.current, finalEscLevel: isEscalation ? currentEscLevel : null });
           setView('result');
         }
       }, [timeLeft, course.mode, score, course.value, setView, setResult, type, level, isEscalation, currentEscLevel]);
@@ -2926,7 +3511,7 @@
                     mode: 'unlimited',
                     value: 0,
                     isNewRecord: false,
-                    earnedPoints: score * (isEscalation ? currentEscLevel : level),
+                    earnedPoints: earnedPointsRef.current,
                     finalEscLevel: isEscalation ? currentEscLevel : null
                   });
                   setView('result');
@@ -3000,8 +3585,8 @@
                 </div>
               )}
 
-              <div className="w-full flex flex-row relative min-h-[1400px]">
-                <div className={`flex flex-col items-center justify-start p-1 sm:p-4 order-1 bg-white z-10 pb-24 ${hasRightPanel ? 'w-1/2 border-r-2 border-gray-100' : 'w-full'}`}>
+              <div className="w-full flex flex-row relative">
+                <div className={`flex flex-col items-center justify-start p-1 sm:p-4 order-1 bg-white z-10 pb-8 sm:pb-24 ${hasRightPanel ? 'w-3/5 sm:w-1/2 border-r-2 border-gray-100' : 'w-full'}`}>
                   <div className="sticky top-[80px] flex flex-col items-center w-full">
                     
                     {status === 'correct' && (
@@ -3167,7 +3752,7 @@
                       </div>
                     )}
 
-                    {isWordProblem && (status === 'correct' || status === 'wrong') && problem.equation && (
+                    {isWordProblem && status === 'correct' && problem.equation && (
                       <div className="mt-6 p-4 bg-yellow-50 border-4 border-yellow-300 rounded-2xl w-full max-w-md animate-in zoom-in text-center shadow-sm">
                         <span className="text-sm md:text-base font-bold text-yellow-800 mb-1 block">こたえを だすための 式</span>
                         <span className="text-3xl md:text-4xl font-extrabold text-gray-800 tracking-widest">{problem.equation}</span>
@@ -3181,7 +3766,7 @@
                 </div>
 
                 {hasRightPanel && (
-                  <div className="w-1/2 bg-amber-50 order-2 relative">
+                  <div className="w-2/5 sm:w-1/2 bg-amber-50 order-2 relative min-h-[420px] sm:min-h-[560px]">
                     <div className="sticky top-[80px] left-0 w-full flex justify-between items-center p-2 sm:p-4 z-20 pointer-events-none">
                       <span className="text-xs sm:text-sm md:text-base font-bold text-amber-700/80 pl-1 sm:pl-2 drop-shadow-sm bg-amber-100/80 px-2 py-1 rounded">かきこみ</span>
                       <div className="flex gap-1 sm:gap-2 pointer-events-auto">
@@ -3221,7 +3806,7 @@
     const ResultView = ({ result, type, level, setView }) => {
       const [showKusudama, setShowKusudama] = useState(result.isNewRecord && !result.isGameOver);
       const theme = getTheme(type);
-      useEffect(() => { if (result.isNewRecord && !result.isGameOver) { const audio = new Audio('https://actions.google.com/sounds/v1/crowds/light_applause.ogg'); audio.volume = 0.5; audio.play().catch(e => console.log('Audio error:', e)); const timer = setTimeout(() => setShowKusudama(false), 8000); return () => { clearTimeout(timer); audio.pause(); }; } }, [result.isNewRecord, result.isGameOver]);
+      useEffect(() => { if (result.isNewRecord && !result.isGameOver) { playApplauseSound(); const timer = setTimeout(() => setShowKusudama(false), 8000); return () => { clearTimeout(timer); }; } }, [result.isNewRecord, result.isGameOver]);
 
       return (
         <div className={`flex flex-col items-center justify-center min-h-screen ${theme.bg} p-6 animate-in fade-in duration-500`}>
@@ -3283,9 +3868,60 @@
       const [parsedRecords, setParsedRecords] = useState([]);
       const [mistakes, setMistakes] = useState({});
       const [showConfirmClear, setShowConfirmClear] = useState(false);
+      const [backupCode, setBackupCode] = useState('');
+      const [restoreCode, setRestoreCode] = useState('');
+      const [backupMsg, setBackupMsg] = useState('');
+      const [confirmRestore, setConfirmRestore] = useState(false);
+
+      const BACKUP_KEYS = ['sansu_records', 'sansu_mistakes', 'sansu_button_order_v2', 'sansu_notified_unlocks', 'sansu_last_visit_date', 'sansu_access_streak', 'sansu_sound_enabled'];
+      const makeBackupCode = () => {
+        const data = {};
+        BACKUP_KEYS.forEach(k => { const v = localStorage.getItem(k); if (v !== null) data[k] = v; });
+        return JSON.stringify({ app: 'sansu-powerup-backup', version: 1, data });
+      };
+      const handleExportBackup = () => {
+        setBackupCode(makeBackupCode());
+        setBackupMsg('下のコードをコピーして、大切に保存してね。');
+      };
+      const handleCopyBackup = async () => {
+        const code = backupCode || makeBackupCode();
+        setBackupCode(code);
+        try {
+          await navigator.clipboard.writeText(code);
+          setBackupMsg('コピーしました！メモなどに貼って保存してね。');
+        } catch (e) {
+          setBackupMsg('コピーできなかったので、下のコードを長押し（または選択）してコピーしてね。');
+        }
+      };
+      const handleDownloadBackup = () => {
+        const code = backupCode || makeBackupCode();
+        setBackupCode(code);
+        const blob = new Blob([code], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = 'sansu-powerup-backup.txt';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setBackupMsg('ファイルに保存しました。');
+      };
+      const handleRestoreBackup = () => {
+        let parsed = null;
+        try { parsed = JSON.parse(restoreCode.trim()); } catch (e) {}
+        if (!parsed || parsed.app !== 'sansu-powerup-backup' || !parsed.data || typeof parsed.data !== 'object') {
+          setBackupMsg('コードが正しくないみたいです。全部コピーできているか確かめてね。');
+          setConfirmRestore(false);
+          return;
+        }
+        BACKUP_KEYS.forEach(k => {
+          if (typeof parsed.data[k] === 'string') localStorage.setItem(k, parsed.data[k]);
+        });
+        setConfirmRestore(false);
+        setBackupMsg('記録をもどしました！画面を読み直します…');
+        setTimeout(() => window.location.reload(), 800);
+      };
 
       useEffect(() => {
-        const raw = JSON.parse(localStorage.getItem('sansu_records') || '{}');
+        const raw = safeGetJSON('sansu_records', {});
         const types = [
           { key: 'add', label: 'たしざん', color: 'text-red-700', bg: 'bg-red-50', border: 'border-red-200' },
           { key: 'sub', label: 'ひき算', color: 'text-blue-700', bg: 'bg-blue-50', border: 'border-blue-200' },
@@ -3330,7 +3966,7 @@
 
         setParsedRecords(list);
 
-        const rawMistakes = JSON.parse(localStorage.getItem('sansu_mistakes') || '{}');
+        const rawMistakes = safeGetJSON('sansu_mistakes', {});
         setMistakes(rawMistakes);
       }, []);
 
@@ -3380,6 +4016,31 @@
               <h2 className="text-2xl md:text-3xl font-extrabold text-amber-700 pr-4 md:pr-8 flex items-center gap-2">
                 <Award className="w-6 h-6 md:w-8 md:h-8 inline-block" /> あなたの記録
               </h2>
+            </div>
+
+            <div className="mb-6 p-4 bg-sky-50 border-2 border-sky-200 rounded-2xl text-left">
+              <h3 className="text-lg font-extrabold text-sky-800 mb-1">💾 記録のバックアップ</h3>
+              <p className="text-sm text-sky-700 font-bold mb-3">端末やブラウザを変えるときに使います。コードを保存しておくと、記録を引き継げます。</p>
+              <div className="flex flex-wrap gap-2 mb-2">
+                <button onClick={handleExportBackup} className="bg-sky-500 hover:bg-sky-600 text-white font-bold py-2 px-4 rounded-xl shadow-sm">書き出しコードを作る</button>
+                <button onClick={handleCopyBackup} className="bg-white hover:bg-sky-100 text-sky-700 font-bold py-2 px-4 rounded-xl border-2 border-sky-300">コピーする</button>
+                <button onClick={handleDownloadBackup} className="bg-white hover:bg-sky-100 text-sky-700 font-bold py-2 px-4 rounded-xl border-2 border-sky-300">ファイルに保存</button>
+              </div>
+              {backupCode && (
+                <textarea readOnly value={backupCode} rows={3} className="w-full text-xs p-2 rounded-xl border-2 border-sky-200 bg-white mb-3" onFocus={(e) => e.target.select()} />
+              )}
+              <p className="text-sm text-sky-700 font-bold mb-2">もどすときは、保存したコードを下に貼ってね。</p>
+              <textarea value={restoreCode} onChange={(e) => { setRestoreCode(e.target.value); setConfirmRestore(false); }} rows={3} placeholder="ここにバックアップコードを貼る" className="w-full text-xs p-2 rounded-xl border-2 border-sky-200 bg-white mb-2" />
+              {!confirmRestore ? (
+                <button onClick={() => { if (!restoreCode.trim()) { setBackupMsg('先にコードを貼ってね。'); return; } setConfirmRestore(true); }} className="bg-amber-500 hover:bg-amber-600 text-white font-bold py-2 px-4 rounded-xl shadow-sm">記録をもどす</button>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-bold text-red-600">今の記録は、貼ったコードの記録に置きかわります。いいですか？</span>
+                  <button onClick={handleRestoreBackup} className="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded-xl shadow-sm">はい、もどす</button>
+                  <button onClick={() => setConfirmRestore(false)} className="bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold py-2 px-4 rounded-xl">やめる</button>
+                </div>
+              )}
+              {backupMsg && <p className="text-sm font-bold text-sky-800 mt-2">{backupMsg}</p>}
             </div>
 
             {parsedRecords.length === 0 && !hasMistakes ? (
@@ -3571,8 +4232,9 @@
         if (p.op === '文章問題') {
           return (
              <div className="flex flex-col gap-1 text-lg">
+               {p.answerType === 'choice' && <span>{p.answerText}</span>}
                <span className="text-gray-600 font-normal text-sm">式: {p.equation}</span>
-               <span>答え: {p.ans}</span>
+               <span>答え: {p.ans}{p.unit || ''}</span>
              </div>
           );
         } else if (p.answerType === 'fraction_proper' || p.answerType === 'fraction_improper') {
@@ -3697,12 +4359,12 @@
                     {p.op === '文章問題' || p.op === 'がい数' ? (
                       <div className="flex flex-col gap-3 flex-1 pr-4">
                         <span className="whitespace-pre-wrap leading-relaxed">{p.text}</span>
-                        {p.op === '文章問題' && (
-                          <div className="flex items-center gap-4 pr-12"><span>しき:</span><div className="flex-1 border-b border-gray-400 h-6"></div></div>
+                        {p.op === '文章問題' && p.answerType === 'choice' && (
+                          <FractionChoices problem={p} compact />
                         )}
                         {p.answerType === 'approx_range' ? (
                           <div className="flex items-center gap-2 justify-end mt-2 pr-4"><span>答え:</span><div className="w-24 border-b border-gray-400 h-6"></div><span>以上</span><div className="w-24 border-b border-gray-400 h-6"></div><span>未満</span></div>
-                        ) : (
+                        ) : p.op === '文章問題' && p.answerType === 'choice' ? null : (
                           <div className="flex items-center gap-4 justify-end mt-2 pr-12"><span>答え:</span><div className="w-40 border-b border-gray-400 h-6"></div></div>
                         )}
                       </div>
