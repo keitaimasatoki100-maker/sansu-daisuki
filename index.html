@@ -37,6 +37,7 @@
   <style>
     body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
     .hide-scrollbar::-webkit-scrollbar { display: none; }
+    ruby.wp-ruby rt { font-size: 0.48em; font-weight: bold; letter-spacing: 0; }
     .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     @media print {
       body * { visibility: hidden; }
@@ -1505,6 +1506,97 @@
       );
     };
 
+
+    // ===== 文章問題のふりがな =====
+    // 文章問題の問題文・ヒント・選択肢・答え表示に出る漢字に、単語単位で正しい読みの
+    // ふりがなを付ける。読みは文脈で変わるもの(何を=なに/何こ=なん、人=ひと/にん、
+    // 分ける=わ/○分=ぶん、14日・20日・24日など)に注意する。
+    const WP_RUBY_WORDS = [
+      ['数直線', 'すうちょくせん'], ['文章問題', 'ぶんしょうもんだい'],
+      ['学校', 'がっこう'], ['女子', 'じょし'], ['定員', 'ていいん'],
+      ['点数', 'てんすう'], ['平均', 'へいきん'], ['全体', 'ぜんたい'],
+      ['割合', 'わりあい'], ['部分', 'ぶぶん'], ['合計', 'ごうけい'],
+      ['個数', 'こすう'], ['人数', 'にんずう'], ['時間分', 'じかんぶん'],
+      ['時間', 'じかん'], ['時速', 'じそく'], ['等分', 'とうぶん'],
+      ['場所', 'ばしょ'], ['位置', 'いち'], ['問題', 'もんだい'],
+      ['回目', 'かいめ'], ['1人分', 'ひとりぶん'],
+      ['子', 'こ'], ['席', 'せき'], ['本', 'ほん'], ['入', 'はい'],
+      ['同', 'おな'], ['数', 'かず'], ['赤', 'あか'], ['青', 'あお'],
+      ['切', 'き'], ['取', 'と'], ['飲', 'の'], ['日', 'にち'],
+      ['作', 'つく'], ['点', 'てん'], ['回', 'かい'], ['走', 'はし'],
+      ['車', 'くるま'], ['速', 'はや'], ['進', 'すす'], ['使', 'つか'],
+      ['長', 'なが'], ['水', 'みず'], ['式', 'しき'], ['答', 'こた'],
+      ['図', 'ず'], ['線', 'せん'], ['中', 'なか'], ['見', 'み'],
+      ['算', 'ざん'], ['枚', 'まい'], ['円', 'えん'], ['道', 'みち']
+    ];
+    const wpRubySegments = (text) => {
+      const str = String(text);
+      const segs = [];
+      let plain = '';
+      const flush = () => { if (plain) { segs.push({ t: plain }); plain = ''; } };
+      let i = 0;
+      while (i < str.length) {
+        const rest = str.slice(i);
+        // 14日・20日・24日は読みが変わるので、数も含めてふりがなを付ける
+        const dayM = rest.match(/^(14|20|24)日/);
+        if (dayM) {
+          flush();
+          segs.push({ t: dayM[0], r: { '14': 'じゅうよっか', '20': 'はつか', '24': 'にじゅうよっか' }[dayM[1]] });
+          i += dayM[0].length; continue;
+        }
+        const ch = str[i];
+        const wMulti = WP_RUBY_WORDS.find(([k]) => k.length > 1 && rest.startsWith(k));
+        if (wMulti) { flush(); segs.push({ t: wMulti[0], r: wMulti[1] }); i += wMulti[0].length; continue; }
+        if (ch === '何') { // 何を=なに、何こ・何人など=なん
+          flush(); segs.push({ t: '何', r: str[i + 1] === 'を' ? 'なに' : 'なん' }); i++; continue;
+        }
+        if (ch === '人') { // 人が・人は(数なし)=ひと、84人・何人=にん
+          const prev = str[i - 1] || '';
+          const counter = /[0-9何]/.test(prev);
+          flush(); segs.push({ t: '人', r: counter ? 'にん' : 'ひと' }); i++; continue;
+        }
+        if (ch === '分') { // 分ける・分けると=わ、○こ分・1人分=ぶん
+          flush(); segs.push({ t: '分', r: str[i + 1] === 'け' ? 'わ' : 'ぶん' }); i++; continue;
+        }
+        const w = WP_RUBY_WORDS.find(([k]) => rest.startsWith(k));
+        if (w) { flush(); segs.push({ t: w[0], r: w[1] }); i += w[0].length; continue; }
+        plain += ch; i++;
+      }
+      flush();
+      return segs;
+    };
+    // HTML用のふりがな表示(問題文・ヒント・答え・印刷)
+    const WpRubyText = ({ text }) => (
+      <React.Fragment>
+        {wpRubySegments(text).map((sg, i) => sg.r
+          ? <ruby key={i} className="wp-ruby">{sg.t}<rt style={{ fontSize: '0.48em' }}>{sg.r}</rt></ruby>
+          : <React.Fragment key={i}>{sg.t}</React.Fragment>)}
+      </React.Fragment>
+    );
+    // SVG(図・数直線の選択肢)用のふりがな表示: 漢字の上に小さい読みを描く
+    const SvgRubyText = ({ x, y, label, fontSize, fill }) => {
+      const segs = wpRubySegments(label);
+      const charW = (c) => /[0-9]/.test(c) ? fontSize * 0.56 : c === '.' ? fontSize * 0.3
+        : c === '%' ? fontSize * 0.92 : c === '/' ? fontSize * 0.36 : c === '・' ? fontSize * 0.5 : fontSize;
+      const segW = (sg) => Math.max([...sg.t].reduce((t, c) => t + charW(c), 0),
+        sg.r ? [...sg.r].length * fontSize * 0.42 : 0);
+      const total = segs.reduce((t, sg) => t + segW(sg), 0);
+      let cx = x - total / 2;
+      return (
+        <g>
+          {segs.map((sg, i) => {
+            const w = segW(sg); const mx = cx + w / 2; cx += w;
+            return (
+              <g key={i}>
+                <text x={mx} y={y} textAnchor="middle" fontSize={fontSize} fontWeight="bold" fill={fill}>{sg.t}</text>
+                {sg.r && <text x={mx} y={y - fontSize * 1.02} textAnchor="middle" fontSize={fontSize * 0.42} fontWeight="bold" fill={fill}>{sg.r}</text>}
+              </g>
+            );
+          })}
+        </g>
+      );
+    };
+
     // ===== 小数ブロック用 問題生成(学習指導要領: 小3〜小5の小数) =====
     const DC_KANA = ['れい', 'いち', 'に', 'さん', 'よん', 'ご', 'ろく', 'なな', 'はち', 'きゅう'];
     const DC_PLACE = ['一の位', '⟦1|10⟧の位', '⟦1|100⟧の位', '⟦1|1000⟧の位'];
@@ -1866,7 +1958,7 @@
 
     // 文章問題の図(テープ図)の選択肢を描く
     const WordDiagram = ({ spec }) => {
-      const x0 = 36, W = 408, y = 54, h = 56;
+      const x0 = 36, W = 408, y = 68, h = 54;
       const colors = ['#93c5fd', '#fca5a5', '#fde68a', '#86efac', '#c4b5fd'];
       let segs;
       if (spec.type === 'equal' && spec.count > 8) {
@@ -1888,20 +1980,20 @@
         const r = (
           <g key={i}>
             <rect x={cx} y={y} width={sg.w} height={h} fill={sg.color} stroke="#374151" strokeWidth="3" />
-            <text x={cx + sg.w / 2} y={y + h / 2 + 11} textAnchor="middle" fontSize={segs.length > 6 ? 22 : 30} fontWeight="bold" fill="#1f2937">{sg.label}</text>
+            <SvgRubyText x={cx + sg.w / 2} y={y + h / 2 + 14} label={sg.label} fontSize={segs.length > 6 ? 22 : 30} fill="#1f2937" />
           </g>
         );
         cx += sg.w;
         return r;
       });
       return (
-        <svg viewBox="0 0 480 142" className="w-full max-w-[400px] mx-auto">
-          <line x1={x0} y1={40} x2={x0 + W} y2={40} stroke="#374151" strokeWidth="3" />
-          <line x1={x0} y1={31} x2={x0} y2={49} stroke="#374151" strokeWidth="3" />
-          <line x1={x0 + W} y1={31} x2={x0 + W} y2={49} stroke="#374151" strokeWidth="3" />
-          <text x={x0 + W / 2} y={27} textAnchor="middle" fontSize="30" fontWeight="bold" fill="#1f2937">{spec.total}</text>
+        <svg viewBox={`0 0 480 ${spec.note ? 164 : 136}`} className="w-full max-w-[400px] mx-auto">
+          <line x1={x0} y1={54} x2={x0 + W} y2={54} stroke="#374151" strokeWidth="3" />
+          <line x1={x0} y1={45} x2={x0} y2={63} stroke="#374151" strokeWidth="3" />
+          <line x1={x0 + W} y1={45} x2={x0 + W} y2={63} stroke="#374151" strokeWidth="3" />
+          <SvgRubyText x={x0 + W / 2} y={40} label={spec.total} fontSize={30} fill="#1f2937" />
           {rects}
-          {spec.note && <text x={x0 + W / 2} y={136} textAnchor="middle" fontSize="24" fontWeight="bold" fill="#dc2626">{spec.note}</text>}
+          {spec.note && <SvgRubyText x={x0 + W / 2} y={156} label={spec.note} fontSize={24} fill="#dc2626" />}
         </svg>
       );
     };
@@ -1917,7 +2009,7 @@
             <line x1={xa} y1={y - 44} x2={xb} y2={y - 44} stroke="#dc2626" strokeWidth="4" strokeLinecap="round" />
             <line x1={xa} y1={y - 56} x2={xa} y2={y - 16} stroke="#dc2626" strokeWidth="3.5" />
             <line x1={xb} y1={y - 56} x2={xb} y2={y - 16} stroke="#dc2626" strokeWidth="3.5" />
-            {label && <text x={mx} y={y - 62} textAnchor="middle" fontSize="28" fontWeight="bold" fill="#dc2626">{label}</text>}
+            {label && <SvgRubyText x={mx} y={y - 62} label={label} fontSize={28} fill="#dc2626" />}
           </g>
         );
       };
@@ -1925,7 +2017,7 @@
         <g key={key}>
           <line x1={x} y1={y - 12} x2={x} y2={y + 12} stroke="#374151" strokeWidth="3.5" />
           {label !== null && label !== undefined && (
-            <text x={labelX === undefined ? x : labelX} y={y + 40} textAnchor="middle" fontSize="29" fontWeight="bold" fill="#1f2937">{label}</text>
+            <SvgRubyText x={labelX === undefined ? x : labelX} y={y + 48} label={label} fontSize={29} fill="#1f2937" />
           )}
         </g>
       );
@@ -1964,15 +2056,15 @@
         const tickAt = (p, label, yy, above, key, labelX) => (
           <g key={key}>
             <line x1={X(p)} y1={yy - 11} x2={X(p)} y2={yy + 11} stroke="#374151" strokeWidth="3.5" />
-            <text x={labelX === undefined ? X(p) : labelX} y={above ? yy - 20 : yy + 38} textAnchor="middle" fontSize="29" fontWeight="bold"
-              fill={label === '？' ? '#dc2626' : '#1f2937'}>{label}</text>
+            <SvgRubyText x={labelX === undefined ? X(p) : labelX} y={above ? yy - 20 : yy + 44} label={label} fontSize={29}
+              fill={label === '？' ? '#dc2626' : '#1f2937'} />
           </g>
         );
         const topLabelXs = layoutLabelXs(spec.top.map(t => ({ x: X(t.p), label: t.label })));
         const bottomLabelXs = layoutLabelXs(spec.bottom.map(t => ({ x: X(t.p), label: t.label })));
         const positions = [...new Set([...spec.top, ...spec.bottom].map(t => t.p))];
         return (
-          <svg viewBox="0 0 480 184" className="w-full max-w-[400px] mx-auto">
+          <svg viewBox={`0 0 480 ${spec.note ? 214 : 186}`} className="w-full max-w-[400px] mx-auto">
             {positions.map((p, i) => (
               <line key={`c${i}`} x1={X(p)} y1={yT} x2={X(p)} y2={yB} stroke="#9ca3af" strokeWidth="2.5" strokeDasharray="6 6" />
             ))}
@@ -1980,7 +2072,7 @@
             {lineAt(yB, 'lb')}
             {spec.top.map((t, i) => tickAt(t.p, t.label, yT, true, `tt${i}`, topLabelXs[i]))}
             {spec.bottom.map((t, i) => tickAt(t.p, t.label, yB, false, `tb${i}`, bottomLabelXs[i]))}
-            {spec.note && <text x={(x0 + x1) / 2} y={182} textAnchor="middle" fontSize="23" fontWeight="bold" fill="#dc2626">{spec.note}</text>}
+            {spec.note && <SvgRubyText x={(x0 + x1) / 2} y={206} label={spec.note} fontSize={23} fill="#dc2626" />}
           </svg>
         );
       }
@@ -1993,7 +2085,7 @@
           <React.Fragment>
             {spec.ticks.map((t, i) => tick(X(t.v), t.label, `t${i}`, tickLabelXs[i]))}
             {bracket(X(spec.from), X(spec.to), spec.bracketLabel, 'b')}
-            {spec.note && <text x={(x0 + x1) / 2} y={y + 74} textAnchor="middle" fontSize="24" fontWeight="bold" fill="#dc2626">{spec.note}</text>}
+            {spec.note && <SvgRubyText x={(x0 + x1) / 2} y={y + 82} label={spec.note} fontSize={24} fill="#dc2626" />}
           </React.Fragment>
         );
       } else if (spec.type === 'jumps' && spec.count > 8) {
@@ -2007,7 +2099,7 @@
             <text x={x0 + segW * 3.5} y={y + 10} textAnchor="middle" fontSize="34" fontWeight="bold" fill="#1f2937">…</text>
             {bracket(x0 + segW * 4, x1, null, 'aLast')}
             {tick(x1, spec.end, 'tLast')}
-            <text x={(x0 + x1) / 2} y={y + 74} textAnchor="middle" fontSize="24" fontWeight="bold" fill="#dc2626">{spec.note || `${spec.count}回分`}</text>
+            <SvgRubyText x={(x0 + x1) / 2} y={y + 82} label={spec.note || `${spec.count}回分`} fontSize={24} fill="#dc2626" />
           </React.Fragment>
         );
       } else if (spec.type === 'jumps') {
@@ -2019,7 +2111,7 @@
               tick(X(spec.step * i), i === 0 ? '0' : i === 1 ? String(spec.step) : i === spec.count ? spec.end : null, `t${i}`))}
             {Array.from({ length: spec.count }).map((_, i) =>
               bracket(X(spec.step * i), X(spec.step * (i + 1)), i === 0 ? (spec.stepLabel || `${spec.step}`) : null, `a${i}`))}
-            {spec.note && <text x={(x0 + x1) / 2} y={y + 74} textAnchor="middle" fontSize="24" fontWeight="bold" fill="#dc2626">{spec.note}</text>}
+            {spec.note && <SvgRubyText x={(x0 + x1) / 2} y={y + 82} label={spec.note} fontSize={24} fill="#dc2626" />}
           </React.Fragment>
         );
       } else if (spec.type === 'mark') {
@@ -2044,7 +2136,7 @@
             <text x={x0 + segW * 3.5} y={y + 10} textAnchor="middle" fontSize="34" fontWeight="bold" fill="#1f2937">…</text>
             {bracket(x0 + segW * 4, x1, null, 'aLast')}
             {tick(x1, spec.totalLabel, 'tLast')}
-            {spec.note && <text x={(x0 + x1) / 2} y={y + 74} textAnchor="middle" fontSize="24" fontWeight="bold" fill="#dc2626">{spec.note}</text>}
+            {spec.note && <SvgRubyText x={(x0 + x1) / 2} y={y + 82} label={spec.note} fontSize={24} fill="#dc2626" />}
           </React.Fragment>
         );
       } else {
@@ -2056,12 +2148,12 @@
               tick(X(i), i === 0 ? '0' : i === spec.count ? spec.totalLabel : null, `t${i}`))}
             {Array.from({ length: spec.count }).map((_, i) =>
               bracket(X(i), X(i + 1), i === 0 ? spec.each : null, `a${i}`))}
-            {spec.note && <text x={(x0 + x1) / 2} y={y + 74} textAnchor="middle" fontSize="24" fontWeight="bold" fill="#dc2626">{spec.note}</text>}
+            {spec.note && <SvgRubyText x={(x0 + x1) / 2} y={y + 82} label={spec.note} fontSize={24} fill="#dc2626" />}
           </React.Fragment>
         );
       }
       return (
-        <svg viewBox="0 0 480 184" className="w-full max-w-[400px] mx-auto">
+        <svg viewBox="0 0 480 190" className="w-full max-w-[400px] mx-auto">
           <line x1={x0 - 20} y1={y} x2={x1 + 20} y2={y} stroke="#374151" strokeWidth="4" strokeLinecap="round" />
           <polygon points={`${x1 + 28},${y} ${x1 + 12},${y - 8} ${x1 + 12},${y + 8}`} fill="#374151" />
           {body}
@@ -2069,13 +2161,13 @@
       );
     };
 
-    const FracOption = ({ opt, compact }) => {
+    const FracOption = ({ opt, compact, ruby }) => {
       if (opt.kind === 'wordDiagram') return <WordDiagram spec={opt.spec} />;
       if (opt.kind === 'wordLine') return <WordLine spec={opt.spec} />;
       if (opt.kind === 'shape') return <FracShape shape={opt.shape} cuts={opt.cuts} filled={opt.filled} />;
       if (opt.kind === 'line') return <FracLine d={opt.d} maxV={opt.maxV} k={opt.k} />;
       if (opt.kind === 'frac') return <StackedFrac n={opt.n} d={opt.d} size={compact ? 'sm' : 'md'} />;
-      return <span className="text-2xl font-bold"><FracText text={opt.label} /></span>;
+      return <span className="text-2xl font-bold leading-[1.9]">{ruby ? <WpRubyText text={opt.label} /> : <FracText text={opt.label} />}</span>;
     };
 
     const FractionChoices = ({ problem, selected = [], onTap, disabled, compact }) => {
@@ -2090,7 +2182,7 @@
             const inner = (
               <React.Fragment>
                 <span className={`${overlay ? 'absolute top-1 left-1 z-10 w-6 h-6 text-xs sm:w-7 sm:h-7 sm:text-sm' : compact ? 'w-6 h-6 text-sm' : 'w-9 h-9'} shrink-0 rounded-full bg-sky-500 text-white font-extrabold flex items-center justify-center`}>{opt.id}</span>
-                <div className="flex-1 flex justify-center items-center min-w-0"><FracOption opt={opt} compact={compact} /></div>
+                <div className="flex-1 flex justify-center items-center min-w-0"><FracOption opt={opt} compact={compact} ruby={isWord} /></div>
               </React.Fragment>
             );
             if (!onTap) {
@@ -3102,7 +3194,7 @@
             <div className="flex flex-col gap-1 text-xl">
               {p.answerType === 'choice' && <span>{p.answerText}</span>}
               <span className="text-gray-500 font-normal text-sm">しき: {p.equation}</span>
-              <span>こたえ: {p.ans}{p.unit || ''}</span>
+              <span className="leading-[1.9]">こたえ: {p.ans}{p.unit ? <WpRubyText text={p.unit} /> : ''}</span>
             </div>
           );
         } else if (p.answerType === 'fraction_proper' || p.answerType === 'fraction_improper') {
@@ -3668,8 +3760,8 @@
               
               {(isWordProblem || isApprox || isUnit || isNumberLine || isFraction || isMissing || isDecimal) && (
                 <div className={`w-full ${isWordProblem ? 'p-2 sm:p-4' : 'p-4 sm:p-8'} z-20 shrink-0 border-b-4 ${isDecimal ? 'bg-amber-50 border-amber-100' : isMissing ? 'bg-fuchsia-50 border-fuchsia-100' : isFraction ? 'bg-sky-50 border-sky-100' : isWordProblem ? 'bg-indigo-50 border-indigo-100' : isUnit ? 'bg-cyan-50 border-cyan-100' : isNumberLine ? 'bg-pink-50 border-pink-100' : 'bg-orange-50 border-orange-100'}`}>
-                  <div className={`${isWordProblem ? 'text-lg sm:text-2xl leading-snug p-3' : 'text-xl sm:text-2xl md:text-3xl leading-relaxed p-4'} font-bold text-gray-800 whitespace-pre-wrap text-left w-full max-w-4xl mx-auto border-l-4 pl-4 bg-white rounded-r-xl shadow-sm ${isDecimal ? 'border-amber-400' : isMissing ? 'border-fuchsia-400' : isFraction ? 'border-sky-400' : isWordProblem ? 'border-indigo-400' : isUnit ? 'border-cyan-400' : isNumberLine ? 'border-pink-400' : 'border-orange-400'}`}>
-                    <FracText text={problem.text} />
+                  <div className={`${isWordProblem ? 'text-base sm:text-[22px] leading-[1.85] p-2.5 sm:p-3' : 'text-xl sm:text-2xl md:text-3xl leading-relaxed p-4'} font-bold text-gray-800 whitespace-pre-wrap text-left w-full max-w-4xl mx-auto border-l-4 pl-4 bg-white rounded-r-xl shadow-sm ${isDecimal ? 'border-amber-400' : isMissing ? 'border-fuchsia-400' : isFraction ? 'border-sky-400' : isWordProblem ? 'border-indigo-400' : isUnit ? 'border-cyan-400' : isNumberLine ? 'border-pink-400' : 'border-orange-400'}`}>
+                    {isWordProblem ? <WpRubyText text={problem.text} /> : <FracText text={problem.text} />}
                   </div>
                 </div>
               )}
@@ -3825,8 +3917,8 @@
                           <span>💡</span> <span>{showHint ? 'ヒントを かくす' : 'ヒント'}</span>
                         </button>
                         {showHint && (
-                          <div className="mt-3 w-full p-3 bg-amber-50 border-4 border-amber-300 rounded-2xl text-base sm:text-lg font-bold text-amber-900 text-center leading-relaxed whitespace-pre-wrap animate-in fade-in zoom-in duration-200">
-                            <FracText text={hintText} />
+                          <div className="mt-3 w-full p-3 bg-amber-50 border-4 border-amber-300 rounded-2xl text-base sm:text-lg font-bold text-amber-900 text-center leading-[1.9] whitespace-pre-wrap animate-in fade-in zoom-in duration-200">
+                            {isWordProblem ? <WpRubyText text={hintText} /> : <FracText text={hintText} />}
                           </div>
                         )}
                       </div>
@@ -3843,7 +3935,7 @@
 
                     {isWordProblem && status === 'correct' && problem.equation && (
                       <div className={`${isWordProblem ? 'mt-3 p-3' : 'mt-6 p-4'} bg-yellow-50 border-4 border-yellow-300 rounded-2xl w-full max-w-md animate-in zoom-in text-center shadow-sm`}>
-                        <span className="text-sm md:text-base font-bold text-yellow-800 mb-1 block">こたえを だすための 式</span>
+                        <span className="text-sm md:text-base font-bold text-yellow-800 mb-1 block leading-[1.9]">こたえを だすための <WpRubyText text="式" /></span>
                         <span className="text-3xl md:text-4xl font-extrabold text-gray-800 tracking-widest">{problem.equation}</span>
                       </div>
                     )}
@@ -4232,7 +4324,8 @@
                                  m.answerType === 'unit_small_from_composite' ? `${m.q_large}${m.unitLarge || 'm'} ${m.q_small}${m.unitSmall || 'cm'} = ${m.ans1}${m.unitSmall || 'cm'}` : 
                                  `${m.q_total_small}${m.unitSmall || 'cm'} = ${m.ans1}${m.unitLarge || 'm'} ${m.ans2}${m.unitSmall || 'cm'}`
                                ) :
-                               m.op === '文章問題' || m.op === 'がい数' ? m.text : 
+                               m.op === '文章問題' ? <span className="leading-[1.9]"><WpRubyText text={m.text} /></span> :
+                               m.op === 'がい数' ? m.text :
                                m.op === '時刻と時間' || m.op === '分数' || m.op === '虫食い算' || m.op === '小数' ? m.text : 
                                `${m.n1} ${m.op} ${m.n2}`}
                             </div>
@@ -4322,8 +4415,8 @@
           return (
              <div className="flex flex-col gap-1 text-lg">
                {p.answerType === 'choice' && <span>{p.answerText}</span>}
-               <span className="text-gray-600 font-normal text-sm">式: {p.equation}</span>
-               <span>答え: {p.ans}{p.unit || ''}</span>
+               <span className="text-gray-600 font-normal text-sm leading-[1.9]"><WpRubyText text="式" />: {p.equation}</span>
+               <span className="leading-[1.9]"><WpRubyText text="答え" />: {p.ans}{p.unit ? <WpRubyText text={p.unit} /> : ''}</span>
              </div>
           );
         } else if (p.answerType === 'fraction_proper' || p.answerType === 'fraction_improper') {
@@ -4439,7 +4532,7 @@
 
           <div id="print-area" className="p-8 max-w-[210mm] mx-auto text-black bg-white">
             <div>
-              <div className="flex justify-between items-start mb-6"><h1 className="text-2xl font-bold border-b-2 border-black pb-1 w-full text-left">レベル{grade} さんすう - {unitLabels[unit]}</h1></div>
+              <div className="flex justify-between items-start mb-6"><h1 className="text-2xl font-bold border-b-2 border-black pb-1 w-full text-left leading-[1.9]">レベル{grade} さんすう - {unit === 'word_problem' ? <WpRubyText text={unitLabels[unit]} /> : unitLabels[unit]}</h1></div>
               <div className="flex justify-end mb-12 mx-8"><div className="flex items-end text-xl"><span className="mr-4 tracking-widest font-bold">なまえ</span><div className="w-72 border-b-2 border-black h-8 relative"></div></div></div>
               <div className={`grid ${isTwoCols ? 'grid-cols-2 gap-x-8 gap-y-6 md:gap-y-8' : 'grid-cols-1 gap-y-12'} text-xl font-bold pb-8`}>
                 {problems.map((p, i) => (
@@ -4447,7 +4540,7 @@
                     <span className="w-12 shrink-0 text-right">({i+1})</span>
                     {p.op === '文章問題' || p.op === 'がい数' ? (
                       <div className="flex flex-col gap-3 flex-1 pr-4">
-                        <span className="whitespace-pre-wrap leading-relaxed">{p.text}</span>
+                        <span className="whitespace-pre-wrap leading-[1.9]">{p.op === '文章問題' ? <WpRubyText text={p.text} /> : p.text}</span>
                         {p.op === '文章問題' && p.answerType === 'choice' && (
                           <FractionChoices problem={p} compact />
                         )}
