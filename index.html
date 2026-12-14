@@ -167,6 +167,20 @@
       </div>
     );
 
+    // 九九81問全部を速く・間違いなく解けた記録がそろったときのお祝い
+    const KukuMasterCelebration = ({ onClick }) => (
+      <div className="fixed inset-0 z-[110] flex items-center justify-center animate-in fade-in duration-500 cursor-pointer pointer-events-auto bg-black/30 p-4" onClick={onClick}>
+        <Confetti />
+        <div className="relative bg-gradient-to-b from-yellow-50 to-amber-100 border-4 border-yellow-400 rounded-3xl shadow-2xl w-full max-w-lg text-center px-6 py-10 animate-in zoom-in duration-500">
+          <div className="text-5xl md:text-6xl mb-3">🏆</div>
+          <div className="flex justify-center gap-1 text-3xl md:text-4xl mb-4"><span>⭐</span><span>⭐</span><span>⭐</span></div>
+          <p className="text-3xl md:text-4xl font-extrabold text-amber-700 leading-snug mb-4">あなたは、九九の問題が<br />ばっちりです。</p>
+          <p className="text-lg md:text-xl font-extrabold text-gray-700 leading-relaxed">九九81問 ぜんぶ すばやく、<br />まちがいなく できたね！すごい！🎉</p>
+        </div>
+        <div className="absolute bottom-10 text-gray-600 bg-white/80 px-6 py-2 rounded-full font-bold animate-pulse drop-shadow-md">画面をタップして閉じる</div>
+      </div>
+    );
+
     const ClockSVG = ({ h, m, size = 160 }) => {
       const hourAngle = (h % 12) * 30 + m * 0.5;
       const minuteAngle = m * 6;
@@ -482,6 +496,199 @@
       mistakes[type][key].count += 1;
       localStorage.setItem('sansu_mistakes', JSON.stringify(mistakes));
     };
+
+
+    // ===== 九九の適応出題（かけ算レベル1「ふつうのコース」）=====
+    // [kuku-adaptive-start]
+    const KUKU_STATS_KEY = 'sansu_kuku_stats';
+    const KUKU_ADAPT_SLOW_MS = 3000;
+    const kukuFactKey = (a, b) => `${a}x${b}`;
+    const kukuMedian = (arr) => {
+      if (!arr.length) return null;
+      const v = [...arr].sort((x, y) => x - y);
+      const m = Math.floor(v.length / 2);
+      return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
+    };
+    const kukuPercentile = (arr, q) => {
+      if (!arr.length) return null;
+      const v = [...arr].sort((x, y) => x - y);
+      return v[Math.min(v.length - 1, Math.max(0, Math.ceil(q * v.length) - 1))];
+    };
+    const sanitizeKukuFact = (f) => {
+      const src = (f && typeof f === 'object') ? f : {};
+      const num = (x) => Number.isFinite(Number(x)) ? Math.max(0, Math.floor(Number(x))) : 0;
+      const times = Array.isArray(src.times)
+        ? src.times.map(Number).filter(x => Number.isFinite(x) && x >= 0 && x <= 120000).slice(-10) : [];
+      const recent = Array.isArray(src.recent)
+        ? src.recent.filter(r => r && typeof r === 'object').map(r => ({
+            ok: !!r.ok,
+            ms: Number.isFinite(Number(r.ms)) ? Math.min(120000, Math.max(0, Number(r.ms))) : 0
+          })).slice(-10) : [];
+      return { c: num(src.c), w: num(src.w), times, recent };
+    };
+    // 保存済みの分析記録があればそれを使い、無ければ過去の間違い記録
+    // （sansu_mistakes の回数）を初期値にする。既存の記録は消さない。
+    // ①「○のだんだけ」でランダム出題に切り替わっただん（だんごとに独立、一度切り替わったら戻らない）
+    const sanitizeKukuDanRandom = (raw) => {
+      const out = {};
+      if (raw && typeof raw === 'object') {
+        for (let d = 1; d <= 9; d++) if (raw[d] || raw[String(d)]) out[d] = true;
+      }
+      return out;
+    };
+    const normalizeKukuStats = (raw, mistakesRaw) => {
+      if (raw && typeof raw === 'object' && raw.facts && typeof raw.facts === 'object') {
+        const facts = {};
+        for (let a = 1; a <= 9; a++) for (let b = 1; b <= 9; b++) {
+          const k = kukuFactKey(a, b);
+          if (raw.facts[k]) facts[k] = sanitizeKukuFact(raw.facts[k]);
+        }
+        return { version: 1, seeded: true, facts, masterCelebrated: !!raw.masterCelebrated, danRandom: sanitizeKukuDanRandom(raw.danRandom) };
+      }
+      const facts = {};
+      const mulMistakes = (mistakesRaw && typeof mistakesRaw === 'object' && mistakesRaw.mul) || {};
+      Object.values(mulMistakes).forEach(m => {
+        if (!m || m.op !== '×') return;
+        const a = Number(m.n1), b = Number(m.n2), count = Number(m.count);
+        if (a >= 1 && a <= 9 && b >= 1 && b <= 9 && Number.isFinite(count) && count > 0) {
+          facts[kukuFactKey(a, b)] = { c: 0, w: Math.floor(count), times: [], recent: [] };
+        }
+      });
+      return { version: 1, seeded: true, facts, masterCelebrated: false, danRandom: {} };
+    };
+    const loadKukuStats = () => {
+      const raw = safeGetJSON(KUKU_STATS_KEY, null);
+      const stats = normalizeKukuStats(raw, safeGetJSON('sansu_mistakes', {}));
+      if (!raw || typeof raw !== 'object' || !raw.facts) {
+        try { localStorage.setItem(KUKU_STATS_KEY, JSON.stringify(stats)); } catch (e) {}
+      }
+      return stats;
+    };
+    // 1問の結果（正誤とかかった時間）を記録する。保存のたびに最新の保存値を読み直す。
+    const recordKukuStat = (a, b, correct, elapsedMs) => {
+      if (!(a >= 1 && a <= 9 && b >= 1 && b <= 9)) return null;
+      const stats = loadKukuStats();
+      const k = kukuFactKey(a, b);
+      const fact = sanitizeKukuFact(stats.facts[k]);
+      const ms = Number.isFinite(Number(elapsedMs)) ? Math.min(120000, Math.max(0, Number(elapsedMs))) : 0;
+      if (correct) fact.c += 1; else fact.w += 1;
+      fact.times = [...fact.times, ms].slice(-10);
+      fact.recent = [...fact.recent, { ok: !!correct, ms }].slice(-10);
+      stats.facts[k] = fact;
+      // マスター状態が崩れたら印を戻し、再びそろったときにもう一度お祝いできるようにする
+      if (!isKukuMasterStats(stats)) stats.masterCelebrated = false;
+      try { localStorage.setItem(KUKU_STATS_KEY, JSON.stringify(stats)); } catch (e) {}
+      return stats;
+    };
+    // 「にがてかも？？」の判定と出題の重み。
+    // 間違い（直近）／3秒以上／その人の中で特に遅い（中央値の1.5倍以上かつ上位25%）
+    // のいずれかに当たれば、にがてかも。直近3回とも速く正解できたら卒業。
+    const analyzeKukuStats = (stats) => {
+      const facts = (stats && stats.facts) || {};
+      const repOf = (f) => f && f.times && f.times.length ? kukuMedian(f.times.slice(-5)) : null;
+      const reps = [];
+      for (let a = 1; a <= 9; a++) for (let b = 1; b <= 9; b++) {
+        const r = repOf(facts[kukuFactKey(a, b)]);
+        if (r !== null) reps.push(r);
+      }
+      const medianMs = kukuMedian(reps);
+      const relThreshold = (reps.length >= 8 && medianMs)
+        ? Math.max(kukuPercentile(reps, 0.75), medianMs * 1.5) : null;
+      const out = {};
+      for (let a = 1; a <= 9; a++) for (let b = 1; b <= 9; b++) {
+        const k = kukuFactKey(a, b);
+        const f = facts[k] ? sanitizeKukuFact(facts[k]) : null;
+        const seen = !!f && (f.c + f.w > 0);
+        const repMs = repOf(f);
+        const last3 = f ? f.recent.slice(-3) : [];
+        const mastered = last3.length === 3 && last3.every(r => r.ok && r.ms < KUKU_ADAPT_SLOW_MS)
+          && (repMs === null || relThreshold === null || repMs < relThreshold);
+        const wrongWeak = !!f && !mastered && (last3.some(r => !r.ok) || (f.w > 0 && f.recent.length === 0));
+        const slow = repMs !== null && repMs >= KUKU_ADAPT_SLOW_MS;
+        const relSlow = repMs !== null && relThreshold !== null && repMs >= relThreshold && repMs > medianMs * 1.5;
+        const weak = seen && !mastered && (wrongWeak || slow || relSlow);
+        let weight;
+        if (!seen) weight = 1.5;                       // まだ解いていない問題も少しずつ混ぜる
+        else if (weak) weight = 3.2 + Math.min(2, f.w * 0.35) + (slow ? 1 : 0) + (relSlow ? 1 : 0);
+        else if (mastered) weight = 0.3;               // 速くできる問題は時々復習に出す
+        else if (repMs !== null && repMs < 1500 && f.c >= 2) weight = 0.45;
+        else weight = 0.8;
+        out[k] = { n1: a, n2: b, seen, weak, wrongWeak, slow, relSlow, mastered, repMs, weight };
+      }
+      // 同じ「だん」と入れかえた問題（7×8と8×7）へ弱めに波及させる
+      const weakList = Object.values(out).filter(x => x.weak);
+      weakList.forEach(wk => {
+        for (let b = 1; b <= 9; b++) {
+          const same = out[kukuFactKey(wk.n1, b)];
+          if (same && !same.weak) same.weight += 0.18;
+        }
+        const swapped = out[kukuFactKey(wk.n2, wk.n1)];
+        if (swapped && !swapped.weak && wk.n1 !== wk.n2) swapped.weight += 0.55;
+      });
+      return { facts: out, medianMs, relThreshold };
+    };
+    // 九九マスター判定: 81問全部に記録があり、直近の結果が間違いなく3秒未満で、
+    // 「にがてかも？？」の判定（直近の間違い・代表時間が3秒以上・相対的に特に遅い）
+    // のどれにも当たらないこと。
+    const isKukuMasterStats = (stats) => {
+      const analysis = analyzeKukuStats(stats);
+      return Object.values(analysis.facts).every(x => {
+        if (!x.seen || x.weak) return false;
+        const f = stats && stats.facts ? stats.facts[kukuFactKey(x.n1, x.n2)] : null;
+        const last = f && f.recent && f.recent.length ? f.recent[f.recent.length - 1] : null;
+        return !!last && last.ok && last.ms < KUKU_ADAPT_SLOW_MS;
+      });
+    };
+    // 結果画面で呼ぶ。初めてマスター状態にそろったときだけ true を返して印を付ける。
+    // 状態が崩れていれば印を戻す（記録のたびにも戻すので、崩れて再びそろえばまた出る）。
+    const checkKukuMasterCelebration = () => {
+      const stats = loadKukuStats();
+      if (!isKukuMasterStats(stats)) {
+        if (stats.masterCelebrated) {
+          stats.masterCelebrated = false;
+          try { localStorage.setItem(KUKU_STATS_KEY, JSON.stringify(stats)); } catch (e) {}
+        }
+        return false;
+      }
+      if (stats.masterCelebrated) return false;
+      stats.masterCelebrated = true;
+      try { localStorage.setItem(KUKU_STATS_KEY, JSON.stringify(stats)); } catch (e) {}
+      return true;
+    };
+    // ①「○のだんだけ」: そのだんがランダム出題に切り替わっているか
+    const isKukuDanRandom = (stats, dan) => !!(stats && stats.danRandom && stats.danRandom[dan]);
+    const loadKukuDanRandomMap = () => loadKukuStats().danRandom || {};
+    // そのだんの9問全部（×1〜×9）を間違えず1問3秒未満で解けたらクリア
+    const isKukuDanCleared = (dan, results) => {
+      if (!Array.isArray(results) || results.length !== 9) return false;
+      const seen = new Set();
+      return results.every(r => {
+        if (!r || r.n1 !== dan || !(r.n2 >= 1 && r.n2 <= 9) || seen.has(r.n2)) return false;
+        seen.add(r.n2);
+        return !!r.correct && Number(r.elapsedMs) < KUKU_ADAPT_SLOW_MS;
+      }) && seen.size === 9;
+    };
+    // クリアしたらそのだんをランダム出題に切り替えて記録する。
+    // 新しく切り替わったときだけ true（一度切り替わったら、その後間違えても戻らない）。
+    const markKukuDanRandomIfCleared = (dan, results) => {
+      if (!(dan >= 1 && dan <= 9) || !isKukuDanCleared(dan, results)) return false;
+      const stats = loadKukuStats();
+      if (isKukuDanRandom(stats, dan)) return false;
+      stats.danRandom = { ...(stats.danRandom || {}), [dan]: true };
+      try { localStorage.setItem(KUKU_STATS_KEY, JSON.stringify(stats)); } catch (e) {}
+      return true;
+    };
+    const pickAdaptiveKukuProblem = (stats, prevProblem, rand) => {
+      const analysis = analyzeKukuStats(stats || loadKukuStats());
+      const prevKey = prevProblem ? kukuFactKey(prevProblem.n1, prevProblem.n2) : null;
+      const cands = Object.values(analysis.facts).filter(x => kukuFactKey(x.n1, x.n2) !== prevKey);
+      const total = cands.reduce((sum, x) => sum + Math.max(0.01, x.weight), 0);
+      let r = (rand ? rand() : Math.random()) * total;
+      let picked = cands[cands.length - 1];
+      for (const c of cands) { r -= Math.max(0.01, c.weight); if (r <= 0) { picked = c; break; } }
+      return { n1: picked.n1, n2: picked.n2, op: '×', ans: picked.n1 * picked.n2, adaptiveWeak: picked.weak };
+    };
+    // [kuku-adaptive-end]
 
     // ===== 分数ブロック用 問題生成 =====
     const FR_LABELS = ['ア', 'イ', 'ウ', 'エ', 'オ', 'カ'];
@@ -3178,6 +3385,11 @@
       const lastActionTimeRef = useRef(Date.now());
       const [showHint, setShowHint] = useState(false);
       const [selected, setSelected] = useState([]);
+      const [adaptiveWeak, setAdaptiveWeak] = useState(false);
+      const problemStartRef = useRef(null);
+      const adaptiveRecordedRef = useRef(null);
+      const isAdaptiveKuku = type === 'mul' && level === 1 && !isEscalation && (course.mode === 'count' || course.mode === 'time');
+      const isKukuRecordTarget = type === 'mul' && level === 1 && !isEscalation && (course.mode === 'count' || course.mode === 'time');
 
       const [currentEscLevel, setCurrentEscLevel] = useState(1);
       const [streak, setStreak] = useState(0);
@@ -3306,6 +3518,7 @@
         const delayTime = isWordProblem ? 3000 : 750;
 
         if (isCorrectAns && isCorrectRem) {
+          if (isKukuRecordTarget && adaptiveRecordedRef.current !== problemStartRef.current) { adaptiveRecordedRef.current = problemStartRef.current; recordKukuStat(problem.n1, problem.n2, true, problemStartRef.current ? Date.now() - problemStartRef.current : 0); }
           playCorrectSound(); setStatus('correct'); const newScore = score + 1; setScore(newScore);
           
           let activeLevel = isEscalation ? currentEscLevel : level;
@@ -3333,12 +3546,13 @@
               const isNew = saveRecord(type, activeLevel, 'count', course.value, finalTime);
               let bp = isNew ? 10 * activeLevel : 0; const acb = checkAndApplyAllClearBonus(type, activeLevel); bp += acb;
               if (bp > 0) { addPoints(type, activeLevel, 'count', course.value, bp); earnedPointsRef.current += bp; }
-              setResult({ score: newScore, timeElapsed: finalTime, mode: 'count', value: course.value, isNewRecord: isNew, earnedPoints: earnedPointsRef.current });
+              setResult({ score: newScore, timeElapsed: finalTime, mode: 'count', value: course.value, isNewRecord: isNew, earnedPoints: earnedPointsRef.current, kukuMaster: isKukuRecordTarget ? checkKukuMasterCelebration() : false });
               setView('result');
             }, delayTime);
           } else {
             setTimeout(() => {
-              const newProb = generateProblem(type, nextLevel, problem); setProblem(newProb);
+              const newProb = isAdaptiveKuku ? pickAdaptiveKukuProblem(null, problem) : generateProblem(type, nextLevel, problem);
+              setProblem(newProb); setAdaptiveWeak(!!newProb.adaptiveWeak); problemStartRef.current = Date.now();
               setUserInput(''); setUserInputRem(''); setUserInputNum(''); setUserInputDen(''); setUserInputInt(''); setUserInputCm(''); setUserInputMm(''); setUserInputUnit1(''); setUserInputUnit2(''); setUserInputApprox1(''); setUserInputApprox2(''); setSelected([]);
               setFocusedInput(newProb.answerType==='fraction_proper'||newProb.answerType==='fraction_improper'?'num':newProb.answerType==='fraction_mixed'?'int':newProb.answerType==='length_cm'||newProb.answerType==='length_cm_mm'?'cm':newProb.answerType==='length_mm'?'mm':newProb.answerType==='unit_composite_from_small'||newProb.answerType==='unit_large'||newProb.answerType==='unit_small'||newProb.answerType==='unit_small_from_composite'||newProb.answerType==='clock'||newProb.answerType==='clock_read'||newProb.answerType==='duration'?'unit1':newProb.answerType==='approx_range'?'approx1':'ans');
               setStatus('idle'); setClearKey(Date.now()); setCurrentProblemMistakes(0);
@@ -3347,6 +3561,7 @@
             }, delayTime);
           }
         } else {
+          if (isKukuRecordTarget && adaptiveRecordedRef.current !== problemStartRef.current) { adaptiveRecordedRef.current = problemStartRef.current; recordKukuStat(problem.n1, problem.n2, false, problemStartRef.current ? Date.now() - problemStartRef.current : 0); }
           saveMistake(type, problem); setStatus('wrong');
           if (isEscalation) {
             setStreak(0);
@@ -3363,21 +3578,23 @@
               saveEscalationResult(type, currentEscLevel, course.value, score, finalTime);
             }
             setTimeout(() => { setResult({ isGameOver: true, reason: 'mistakes', earnedPoints: earnedPointsRef.current, finalEscLevel: isEscalation ? currentEscLevel : null }); setView('result'); }, wrongDelayTime);
-          } else { setTimeout(() => setStatus('idle'), wrongDelayTime); }
+          } else { setTimeout(() => { setStatus('idle'); problemStartRef.current = Date.now(); }, wrongDelayTime); }
         }
-      }, [userInput, userInputRem, userInputCm, userInputMm, userInputUnit1, userInputUnit2, userInputApprox1, userInputApprox2, userInputNum, userInputDen, userInputInt, problem, status, score, course, startTime, setResult, setView, mistakes, type, level, isWordProblem, isEscalation, currentEscLevel, streak, selected, currentProblemMistakes]);
+      }, [userInput, userInputRem, userInputCm, userInputMm, userInputUnit1, userInputUnit2, userInputApprox1, userInputApprox2, userInputNum, userInputDen, userInputInt, problem, status, score, course, startTime, setResult, setView, mistakes, type, level, isWordProblem, isEscalation, currentEscLevel, streak, selected, currentProblemMistakes, isAdaptiveKuku, isKukuRecordTarget]);
 
       useEffect(() => {
         const initialLevel = isEscalation ? getLastEscalationLevel(type) : level;
         setCurrentEscLevel(initialLevel);
         setStreak(0);
         setLevelUpMsg('');
-        const newProb = generateProblem(type, initialLevel); setProblem(newProb);
+        const newProb = (type === 'mul' && level === 1 && !isEscalation && (course.mode === 'count' || course.mode === 'time'))
+          ? pickAdaptiveKukuProblem(null, null) : generateProblem(type, initialLevel);
+        setProblem(newProb); setAdaptiveWeak(!!newProb.adaptiveWeak); problemStartRef.current = null;
         setUserInput(''); setUserInputRem(''); setUserInputNum(''); setUserInputDen(''); setUserInputInt(''); setUserInputCm(''); setUserInputMm(''); setUserInputUnit1(''); setUserInputUnit2(''); setUserInputApprox1(''); setUserInputApprox2(''); setSelected([]);
         setFocusedInput(newProb.answerType==='fraction_proper'||newProb.answerType==='fraction_improper'?'num':newProb.answerType==='fraction_mixed'?'int':newProb.answerType==='length_cm'||newProb.answerType==='length_cm_mm'?'cm':newProb.answerType==='length_mm'?'mm':newProb.answerType==='unit_composite_from_small'||newProb.answerType==='unit_large'||newProb.answerType==='unit_small'||newProb.answerType==='unit_small_from_composite'||newProb.answerType==='clock'||newProb.answerType==='clock_read'||newProb.answerType==='duration'?'unit1':newProb.answerType==='approx_range'?'approx1':'ans');
         setStatus('idle'); setScore(0); earnedPointsRef.current = 0; setCountdown(3); setStartTime(null); setNow(null); setMistakes(0); setCurrentProblemMistakes(0); setClearKey(Date.now()); isFinishedRef.current = false;
         setShowHint(false);
-        const timer = setInterval(() => { setCountdown(prev => { if (prev <= 1) { clearInterval(timer); const t = Date.now(); setStartTime(t); setNow(t); return null; } return prev - 1; }); }, 1000);
+        const timer = setInterval(() => { setCountdown(prev => { if (prev <= 1) { clearInterval(timer); const t = Date.now(); setStartTime(t); setNow(t); problemStartRef.current = t; return null; } return prev - 1; }); }, 1000);
         return () => clearInterval(timer);
       }, [type, level, course, isEscalation]);
 
@@ -3411,10 +3628,10 @@
           const isNew = saveRecord(type, activeLevel, 'time', course.value, score);
           let bp = isNew ? 10 * activeLevel : 0; const acb = checkAndApplyAllClearBonus(type, activeLevel); bp += acb;
           if (bp > 0) { addPoints(type, activeLevel, 'time', course.value, bp); earnedPointsRef.current += bp; }
-          setResult({ score, timeElapsed: course.value, mode: 'time', value: course.value, isNewRecord: isNew, earnedPoints: earnedPointsRef.current, finalEscLevel: isEscalation ? currentEscLevel : null });
+          setResult({ score, timeElapsed: course.value, mode: 'time', value: course.value, isNewRecord: isNew, earnedPoints: earnedPointsRef.current, finalEscLevel: isEscalation ? currentEscLevel : null, kukuMaster: isKukuRecordTarget ? checkKukuMasterCelebration() : false });
           setView('result');
         }
-      }, [timeLeft, course.mode, score, course.value, setView, setResult, type, level, isEscalation, currentEscLevel]);
+      }, [timeLeft, course.mode, score, course.value, setView, setResult, type, level, isEscalation, currentEscLevel, isKukuRecordTarget]);
 
       const handleInput = useCallback((numStr) => {
         if (countdown !== null || status === 'correct') return;
@@ -3820,7 +4037,14 @@
                         {isLength && <RulerSVG totalMm={problem.ansTotalMm} maxCm={problem.maxCm} />}
                       </div>
                     ) : !isClock && !isFraction && !isMissing && !isDecimal ? (
-                      <div className="text-5xl md:text-7xl font-bold text-center mt-8 tracking-widest">{problem.n1} {problem.op} {problem.n2} = </div>
+                      <React.Fragment>
+                        <div className="h-10 mt-2 flex items-center justify-center">
+                          {isAdaptiveKuku && adaptiveWeak && (
+                            <span className="bg-amber-100 border-2 border-amber-400 text-amber-800 font-extrabold text-base md:text-lg px-4 py-1 rounded-full">にがてかも？？</span>
+                          )}
+                        </div>
+                        <div className="text-5xl md:text-7xl font-bold text-center mt-2 tracking-widest">{problem.n1} {problem.op} {problem.n2} = </div>
+                      </React.Fragment>
                     ) : null}
 
                     {isDecimal && problem.line && <DecLine {...problem.line} />}
@@ -4000,11 +4224,15 @@
       for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
       return list;
     };
-    // 「〇のだんだけ」: 選んだだんの9問（例: 3のだんなら 3×1〜3×9）をランダムな順番で
-    const makeKukuDanProblems = (dan) => {
+    // 「〇のだんだけ」: 選んだだんの9問（例: 3のだんなら 3×1〜3×9）。
+    // まだ条件を満たしていないだんは九九の順番通り、9問全部を間違えず
+    // すばやく（1問3秒未満）解けたことがあるだんだけランダムな順番で出す。
+    const makeKukuDanProblems = (dan, randomMode) => {
       const list = [];
       for (let b = 1; b <= 9; b++) list.push({ n1: dan, n2: b, ans: dan * b });
-      for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+      if (randomMode) {
+        for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+      }
       return list;
     };
     // 入力した数字を1けたごとに判定する。答えの先頭と合っていれば続行、
@@ -4069,6 +4297,11 @@
       const [finalTime, setFinalTime] = useState(0);
       const [isNewRecord, setIsNewRecord] = useState(false);
       const [showKusudama, setShowKusudama] = useState(false);
+      const [kukuMasterPending, setKukuMasterPending] = useState(false);
+      const [showKukuMaster, setShowKukuMaster] = useState(false);
+      const [danRandomMap, setDanRandomMap] = useState(() => loadKukuDanRandomMap());
+      const [danRandomMode, setDanRandomMode] = useState(false); // 今の①がランダム出題かどうか
+      const [danJustRandom, setDanJustRandom] = useState(false); // 今回ランダムに切り替わったか
       const saveKukuRecord = (totalSec) => {
         const records = safeGetJSON('sansu_records', {});
         if (!records.mul) records.mul = {};
@@ -4096,7 +4329,7 @@
       const retryList = selectKukuRetry(results);
       const wrongCount = results.filter(r => !r.correct).length;
       const slowCount = results.filter(r => r.correct && r.elapsedMs >= KUKU_SLOW_MS).length;
-      const stageLabel = stage === 'dan' ? `${dan}のだんだけ` : stage === 'table' ? '九九表を見ながら' : stage === 'all' ? '81問全部' : '';
+      const stageLabel = stage === 'dan' ? `${dan}のだんだけ${isRetry ? '' : danRandomMode ? '（ランダム）' : '（じゅんばん）'}` : stage === 'table' ? '九九表を見ながら' : stage === 'all' ? '81問全部' : '';
 
       const startRun = useCallback((problems, retry) => {
         if (timerRef.current) clearInterval(timerRef.current);
@@ -4114,6 +4347,9 @@
         setFinalTime(0);
         setIsNewRecord(false);
         setShowKusudama(false);
+        setKukuMasterPending(false);
+        setShowKukuMaster(false);
+        setDanJustRandom(false);
         setPhase('countdown');
         setCountdown(3);
         let c = 3;
@@ -4135,7 +4371,16 @@
       const startStage = useCallback((nextStage, nextDan) => {
         setStage(nextStage);
         setDan(nextDan || null);
-        startRun(nextStage === 'dan' ? makeKukuDanProblems(nextDan) : makeKukuProblems(), false);
+        if (nextStage === 'dan') {
+          const map = loadKukuDanRandomMap();
+          setDanRandomMap(map);
+          const randomMode = !!map[nextDan];
+          setDanRandomMode(randomMode);
+          startRun(makeKukuDanProblems(nextDan, randomMode), false);
+        } else {
+          setDanRandomMode(false);
+          startRun(makeKukuProblems(), false);
+        }
       }, [startRun]);
 
       useEffect(() => {
@@ -4149,6 +4394,15 @@
         }, 250);
         return () => clearInterval(timer);
       }, [phase]);
+
+      useEffect(() => {
+        if (phase !== 'result' || !kukuMasterPending || showKusudama) return;
+        setKukuMasterPending(false);
+        setShowKukuMaster(true);
+        playApplauseSound();
+        const timer = setTimeout(() => setShowKukuMaster(false), 10000);
+        return () => clearTimeout(timer);
+      }, [phase, kukuMasterPending, showKusudama]);
 
       const finishRun = useCallback((finalResults) => {
         finishedRef.current = true;
@@ -4167,8 +4421,17 @@
             setTimeout(() => setShowKusudama(false), 8000);
           }
         }
+        // ①「○のだんだけ」: 9問全部を間違えずすばやく解けたら、次回からランダム出題に切り替える
+        if (!isRetry && stage === 'dan' && dan) {
+          if (markKukuDanRandomIfCleared(dan, finalResults)) {
+            setDanRandomMap(loadKukuDanRandomMap());
+            setDanJustRandom(true);
+          }
+        }
+        // 九九マスターのお祝いは、新記録のくす玉と重ならないよう順番に出す
+        setKukuMasterPending(checkKukuMasterCelebration());
         setPhase('result');
-      }, [isRetry, stage]);
+      }, [isRetry, stage, dan]);
 
       const judge = useCallback((nextInput) => {
         if (phase !== 'playing' || status !== 'idle' || !problem || finishedRef.current || judgedRef.current) return;
@@ -4183,6 +4446,7 @@
         const finalResults = [...results, record];
         setResults(finalResults);
         setStatus(correct ? 'correct' : 'wrong');
+        recordKukuStat(problem.n1, problem.n2, correct, elapsedMs);
         if (correct) {
           playCorrectSound();
           addPoints('mul', 1, 'kuku', 81, 1);
@@ -4234,10 +4498,13 @@
               <div className="flex flex-col gap-4 text-left">
                 <div className="bg-green-50 border-2 border-green-300 rounded-2xl p-4">
                   <div className="text-xl sm:text-2xl font-extrabold text-green-700">① ○のだんだけ</div>
-                  <p className="text-sm sm:text-base font-bold text-gray-600 mt-1 mb-3">すきな だんを えらんで、その だんの 9問だけ やるよ</p>
+                  <p className="text-sm sm:text-base font-bold text-gray-600 mt-1 mb-3">すきな だんを えらんで、その だんの 9問だけ やるよ。はじめは「じゅんばん」に 出て、9問ぜんぶ すばやく できたら「ランダム」に なるよ</p>
                   <div className="grid grid-cols-3 gap-2 sm:gap-3">
                     {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => (
-                      <button key={d} onClick={() => startStage('dan', d)} className="bg-gradient-to-r from-green-500 to-emerald-500 hover:from-green-600 hover:to-emerald-600 text-white text-lg sm:text-xl font-extrabold py-3 rounded-2xl shadow-[0_4px_0_#15803d] active:shadow-[0_0px_0_#15803d] active:translate-y-[4px] transition-all">{d}のだん</button>
+                      <button key={d} onClick={() => startStage('dan', d)} className="bg-gradient-to-r from-green-500 to-emerald-500 hover:from-green-600 hover:to-emerald-600 text-white text-lg sm:text-xl font-extrabold py-2 rounded-2xl shadow-[0_4px_0_#15803d] active:shadow-[0_0px_0_#15803d] active:translate-y-[4px] transition-all">
+                        {d}のだん
+                        <span className="block text-xs sm:text-sm font-bold text-yellow-100">{danRandomMap[d] ? 'ランダム' : 'じゅんばん'}</span>
+                      </button>
                     ))}
                   </div>
                 </div>
@@ -4252,7 +4519,7 @@
               </div>
               <button onClick={() => setView('course')} className="mt-4 w-full bg-white hover:bg-gray-50 border-2 border-gray-300 rounded-2xl p-4 text-left shadow-[0_4px_0_#d1d5db] active:shadow-[0_0px_0_#d1d5db] active:translate-y-[4px] transition-all">
                 <div className="text-xl sm:text-2xl font-extrabold text-gray-700">ふつうのコース</div>
-                <p className="text-sm sm:text-base font-bold text-gray-600 mt-1">10問・20問・30問、1分間・2分間・3分間から えらぶよ</p>
+                <p className="text-sm sm:text-base font-bold text-gray-600 mt-1">10問・20問・30問と、じかんコース。じぶんに 合った 問題が 出るよ</p>
               </button>
               <button onClick={() => setView('level')} className="mt-6 bg-gray-200 text-gray-700 text-lg font-bold py-3 px-8 rounded-2xl shadow-[0_6px_0_#9ca3af] active:translate-y-[6px]">もどる</button>
             </div>
@@ -4266,6 +4533,7 @@
         return (
           <div className={`flex flex-col items-center justify-center min-h-screen ${theme.bg} p-6 animate-in fade-in duration-500`}>
             {showKusudama && <Kusudama onClick={() => setShowKusudama(false)} />}
+            {showKukuMaster && <KukuMasterCelebration onClick={() => setShowKukuMaster(false)} />}
             <div className={`relative bg-white p-8 rounded-3xl shadow-xl w-full max-w-lg text-center border-4 ${theme.border}`}>
               {isNewRecord && (
                 <div className="absolute -top-6 -right-4 md:-top-8 md:-right-8 bg-gradient-to-r from-pink-500 to-red-500 text-white font-extrabold text-xl md:text-2xl py-2 px-6 rounded-full shadow-lg transform rotate-12 animate-in zoom-in duration-500 z-10">
@@ -4286,6 +4554,12 @@
                 </p>
                 {retryList.length === 0 && (
                   <p className="text-lg font-extrabold text-green-600 mt-2">まちがいも、時間のかかった問題も ないよ。ばっちり！⭐</p>
+                )}
+                {stage === 'dan' && !isRetry && danJustRandom && (
+                  <p className="text-lg font-extrabold text-green-600 mt-2">🎉 {dan}のだんは、つぎから「ランダム」に なるよ！</p>
+                )}
+                {stage === 'dan' && !isRetry && !danJustRandom && !danRandomMode && (
+                  <p className="text-base font-bold text-gray-600 mt-2">9問ぜんぶ すばやく できたら、つぎから「ランダム」に なるよ</p>
                 )}
               </div>
               {retryList.length > 0 && (
@@ -4321,7 +4595,7 @@
                   <button onClick={() => startStage('all')} className="relative bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white text-lg md:text-xl font-extrabold py-4 px-4 rounded-2xl shadow-[0_6px_0_#b45309] active:shadow-[0_0px_0_#b45309] active:translate-y-[6px] transition-all">つぎの段階：表なしで 81問全部に ちょうせん！</button>
                 )}
                 <button onClick={() => startStage(stage, dan)} className={`relative ${theme.btn} text-white text-xl font-bold py-4 rounded-2xl active:translate-y-[6px]`}>{stage === 'dan' ? `${dan}のだんを もう1回やる` : stage === 'table' ? '九九表を見ながら もう1回やる' : '九九81問を もう1回やる'}</button>
-                <button onClick={() => setPhase('select')} className="bg-white text-gray-700 text-lg font-bold py-4 rounded-2xl border-2 border-gray-300 shadow-[0_6px_0_#d1d5db] active:translate-y-[6px]">段階を えらび直す</button>
+                <button onClick={() => { setDanRandomMap(loadKukuDanRandomMap()); setPhase('select'); }} className="bg-white text-gray-700 text-lg font-bold py-4 rounded-2xl border-2 border-gray-300 shadow-[0_6px_0_#d1d5db] active:translate-y-[6px]">段階を えらび直す</button>
                 <button onClick={() => setView('level')} className="bg-gray-200 text-gray-700 text-lg font-bold py-4 rounded-2xl shadow-[0_6px_0_#9ca3af] active:translate-y-[6px] flex items-center justify-center gap-2">もどる</button>
               </div>
             </div>
@@ -4440,12 +4714,24 @@
 
     const ResultView = ({ result, type, level, setView }) => {
       const [showKusudama, setShowKusudama] = useState(result.isNewRecord && !result.isGameOver);
+      const [kukuMasterPending, setKukuMasterPending] = useState(!!result.kukuMaster && !result.isGameOver);
+      const [showKukuMaster, setShowKukuMaster] = useState(false);
       const theme = getTheme(type);
       useEffect(() => { if (result.isNewRecord && !result.isGameOver) { playApplauseSound(); const timer = setTimeout(() => setShowKusudama(false), 8000); return () => { clearTimeout(timer); }; } }, [result.isNewRecord, result.isGameOver]);
+      // 九九マスターのお祝いは、新記録のくす玉と重ならないよう順番に出す
+      useEffect(() => {
+        if (!kukuMasterPending || showKusudama) return;
+        setKukuMasterPending(false);
+        setShowKukuMaster(true);
+        playApplauseSound();
+        const timer = setTimeout(() => setShowKukuMaster(false), 10000);
+        return () => clearTimeout(timer);
+      }, [kukuMasterPending, showKusudama]);
 
       return (
         <div className={`flex flex-col items-center justify-center min-h-screen ${theme.bg} p-6 animate-in fade-in duration-500`}>
           {showKusudama && <Kusudama onClick={() => setShowKusudama(false)} />}
+          {showKukuMaster && <KukuMasterCelebration onClick={() => setShowKukuMaster(false)} />}
           <div className={`relative bg-white p-8 rounded-3xl shadow-xl w-full max-w-lg text-center border-4 ${theme.border}`}>
             {result.isGameOver ? (
               <React.Fragment>
@@ -4508,7 +4794,7 @@
       const [backupMsg, setBackupMsg] = useState('');
       const [confirmRestore, setConfirmRestore] = useState(false);
 
-      const BACKUP_KEYS = ['sansu_records', 'sansu_mistakes', 'sansu_button_order_v2', 'sansu_notified_unlocks', 'sansu_last_visit_date', 'sansu_access_streak', 'sansu_sound_enabled'];
+      const BACKUP_KEYS = ['sansu_records', 'sansu_mistakes', 'sansu_kuku_stats', 'sansu_button_order_v2', 'sansu_notified_unlocks', 'sansu_last_visit_date', 'sansu_access_streak', 'sansu_sound_enabled'];
       const makeBackupCode = () => {
         const data = {};
         BACKUP_KEYS.forEach(k => { const v = localStorage.getItem(k); if (v !== null) data[k] = v; });
