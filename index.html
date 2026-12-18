@@ -52,7 +52,7 @@
   <div id="root"><div id="sansu-loading" style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;font-family:sans-serif;background:#fffbeb;"><div style="font-size:22px;font-weight:bold;color:#b45309;">算数パワーアップ！</div><div style="font-size:16px;color:#6b7280;margin-top:10px;">読み込み中です。少し待ってね…</div></div></div>
 
   <script type="text/babel" data-presets="env,react">
-    const { useState, useEffect, useCallback, useRef, forwardRef, useImperativeHandle } = React;
+    const { useState, useEffect, useLayoutEffect, useCallback, useRef, forwardRef, useImperativeHandle } = React;
 
     const Star = ({ className }) => (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>);
     const ArrowLeft = ({ className }) => (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>);
@@ -503,6 +503,16 @@
     const KUKU_STATS_KEY = 'sansu_kuku_stats';
     const KUKU_ADAPT_SLOW_MS = 3000;
     const kukuFactKey = (a, b) => `${a}x${b}`;
+    // 九九の読み方（正式な唱え方）。間違えた時の正解表示に併記する。
+    // 例: 7×2 → 「しち に じゅうし」
+    const KUKU_FIRST_READ = { 1: 'いん', 2: 'に', 3: 'さん', 4: 'し', 5: 'ご', 6: 'ろく', 7: 'しち', 8: 'はち', 9: 'く' };
+    const KUKU_ONES_READ = { 1: 'いち', 2: 'に', 3: 'さん', 4: 'し', 5: 'ご', 6: 'ろく', 7: 'しち', 8: 'はち', 9: 'く' };
+    const kukuAnswerRead = (v) => {
+      if (v < 10) return KUKU_ONES_READ[v] || '';
+      const t = Math.floor(v / 10), o = v % 10;
+      return (t > 1 ? KUKU_ONES_READ[t] : '') + 'じゅう' + (o ? KUKU_ONES_READ[o] : '');
+    };
+    const kukuReadingText = (a, b) => `${KUKU_FIRST_READ[a] || ''} ${KUKU_ONES_READ[b] || ''} ${kukuAnswerRead(a * b)}`;
     const kukuMedian = (arr) => {
       if (!arr.length) return null;
       const v = [...arr].sort((x, y) => x - y);
@@ -3123,6 +3133,28 @@
                   </button>
                 </div>
               )}
+              {type === 'add' && (
+                <div className="bg-gradient-to-br from-rose-50 to-red-50 p-4 rounded-3xl border-2 border-red-300 flex flex-col gap-3 shadow-sm">
+                  <span className="text-base font-extrabold text-red-800">🌱 計算が にがてな子のための れんしゅう</span>
+                  <button onClick={() => setView('tenmade')} className="relative bg-gradient-to-r from-orange-400 to-amber-400 hover:from-orange-500 hover:to-amber-500 text-white py-4 px-4 rounded-2xl shadow-[0_6px_0_#c2410c] active:shadow-[0_0px_0_#c2410c] active:translate-y-[6px] transition-all">
+                    <span className="text-xl md:text-2xl font-extrabold block">🔟 10のまとまりクイズ</span>
+                    <span className="text-xs md:text-sm font-bold text-orange-100">3 と 〇 で 10 の れんしゅう</span>
+                  </button>
+                  <button onClick={() => setView('sakuranbo')} className="relative bg-gradient-to-r from-red-400 to-rose-400 hover:from-red-500 hover:to-rose-500 text-white py-4 px-4 rounded-2xl shadow-[0_6px_0_#b91c1c] active:shadow-[0_0px_0_#b91c1c] active:translate-y-[6px] transition-all">
+                    <span className="text-xl md:text-2xl font-extrabold block">🍒 さくらんぼ計算</span>
+                    <span className="text-xs md:text-sm font-bold text-red-100">答えが 10以上になる たし算の れんしゅう</span>
+                  </button>
+                </div>
+              )}
+              {type === 'sub' && (
+                <div className="bg-gradient-to-br from-sky-50 to-blue-50 p-4 rounded-3xl border-2 border-blue-300 flex flex-col gap-3 shadow-sm">
+                  <span className="text-base font-extrabold text-blue-800">🌱 計算が にがてな子のための れんしゅう</span>
+                  <button onClick={() => setView('substeps')} className="relative bg-gradient-to-r from-blue-400 to-sky-400 hover:from-blue-500 hover:to-sky-500 text-white py-4 px-4 rounded-2xl shadow-[0_6px_0_#1d4ed8] active:shadow-[0_0px_0_#1d4ed8] active:translate-y-[6px] transition-all">
+                    <span className="text-xl md:text-2xl font-extrabold block">ひき算 ステップれんしゅう</span>
+                    <span className="text-xs md:text-sm font-bold text-blue-100">くり下がりの ひき算を、図と「10から ひく」手順で 1ステップずつ</span>
+                  </button>
+                </div>
+              )}
               {[1, 2, 3, 4, 5].map(lv => {
                 const unlocked = isLevelUnlocked(lv);
                 return (
@@ -3388,6 +3420,7 @@
       const [adaptiveWeak, setAdaptiveWeak] = useState(false);
       const problemStartRef = useRef(null);
       const adaptiveRecordedRef = useRef(null);
+      const runItemsRef = useRef([]); // 前回の自分との速さ比べ用: 今回の1問ごとの記録
       const isAdaptiveKuku = type === 'mul' && level === 1 && !isEscalation && (course.mode === 'count' || course.mode === 'time');
       const isKukuRecordTarget = type === 'mul' && level === 1 && !isEscalation && (course.mode === 'count' || course.mode === 'time');
 
@@ -3434,6 +3467,8 @@
               </div>
             </div>
           );
+        } else if (p.op === '×' && p.n1 >= 1 && p.n1 <= 9 && p.n2 >= 1 && p.n2 <= 9 && p.rem === undefined) {
+          return <span>{p.ans}<span className="block text-xl md:text-2xl font-bold mt-1">（{kukuReadingText(p.n1, p.n2)}）</span></span>;
         } else if (p.answerType === 'integer' || (!p.answerType && !['長さ', '単位', '文章問題', 'がい数', '数直線', '時刻と時間'].includes(p.op))) {
           return p.rem !== undefined ? <span>{p.ans} あまり {p.rem}</span> : <span>{p.ans}</span>;
         } else if (p.answerType === 'length_cm') {
@@ -3519,6 +3554,7 @@
 
         if (isCorrectAns && isCorrectRem) {
           if (isKukuRecordTarget && adaptiveRecordedRef.current !== problemStartRef.current) { adaptiveRecordedRef.current = problemStartRef.current; recordKukuStat(problem.n1, problem.n2, true, problemStartRef.current ? Date.now() - problemStartRef.current : 0); }
+          if (Number.isFinite(problem.n1) && Number.isFinite(problem.n2) && (problem.answerType === 'integer' || !problem.answerType)) { runItemsRef.current = [...runItemsRef.current, { key: `${problem.n1}|${problem.op}|${problem.n2}`, ms: problemStartRef.current ? Date.now() - problemStartRef.current : 0, correct: currentProblemMistakes === 0 }]; }
           playCorrectSound(); setStatus('correct'); const newScore = score + 1; setScore(newScore);
           
           let activeLevel = isEscalation ? currentEscLevel : level;
@@ -3546,7 +3582,8 @@
               const isNew = saveRecord(type, activeLevel, 'count', course.value, finalTime);
               let bp = isNew ? 10 * activeLevel : 0; const acb = checkAndApplyAllClearBonus(type, activeLevel); bp += acb;
               if (bp > 0) { addPoints(type, activeLevel, 'count', course.value, bp); earnedPointsRef.current += bp; }
-              setResult({ score: newScore, timeElapsed: finalTime, mode: 'count', value: course.value, isNewRecord: isNew, earnedPoints: earnedPointsRef.current, kukuMaster: isKukuRecordTarget ? checkKukuMasterCelebration() : false });
+              const speedCmp = !isEscalation ? compareAndSaveRun(`quiz_${type}_${activeLevel}_${course.mode}_${course.value}`, runItemsRef.current, finalTime) : null;
+              setResult({ score: newScore, timeElapsed: finalTime, mode: 'count', value: course.value, isNewRecord: isNew, earnedPoints: earnedPointsRef.current, kukuMaster: isKukuRecordTarget ? checkKukuMasterCelebration() : false, speedCmp });
               setView('result');
             }, delayTime);
           } else {
@@ -3592,7 +3629,7 @@
         setProblem(newProb); setAdaptiveWeak(!!newProb.adaptiveWeak); problemStartRef.current = null;
         setUserInput(''); setUserInputRem(''); setUserInputNum(''); setUserInputDen(''); setUserInputInt(''); setUserInputCm(''); setUserInputMm(''); setUserInputUnit1(''); setUserInputUnit2(''); setUserInputApprox1(''); setUserInputApprox2(''); setSelected([]);
         setFocusedInput(newProb.answerType==='fraction_proper'||newProb.answerType==='fraction_improper'?'num':newProb.answerType==='fraction_mixed'?'int':newProb.answerType==='length_cm'||newProb.answerType==='length_cm_mm'?'cm':newProb.answerType==='length_mm'?'mm':newProb.answerType==='unit_composite_from_small'||newProb.answerType==='unit_large'||newProb.answerType==='unit_small'||newProb.answerType==='unit_small_from_composite'||newProb.answerType==='clock'||newProb.answerType==='clock_read'||newProb.answerType==='duration'?'unit1':newProb.answerType==='approx_range'?'approx1':'ans');
-        setStatus('idle'); setScore(0); earnedPointsRef.current = 0; setCountdown(3); setStartTime(null); setNow(null); setMistakes(0); setCurrentProblemMistakes(0); setClearKey(Date.now()); isFinishedRef.current = false;
+        setStatus('idle'); setScore(0); earnedPointsRef.current = 0; runItemsRef.current = []; setCountdown(3); setStartTime(null); setNow(null); setMistakes(0); setCurrentProblemMistakes(0); setClearKey(Date.now()); isFinishedRef.current = false;
         setShowHint(false);
         const timer = setInterval(() => { setCountdown(prev => { if (prev <= 1) { clearInterval(timer); const t = Date.now(); setStartTime(t); setNow(t); problemStartRef.current = t; return null; } return prev - 1; }); }, 1000);
         return () => clearInterval(timer);
@@ -3628,7 +3665,8 @@
           const isNew = saveRecord(type, activeLevel, 'time', course.value, score);
           let bp = isNew ? 10 * activeLevel : 0; const acb = checkAndApplyAllClearBonus(type, activeLevel); bp += acb;
           if (bp > 0) { addPoints(type, activeLevel, 'time', course.value, bp); earnedPointsRef.current += bp; }
-          setResult({ score, timeElapsed: course.value, mode: 'time', value: course.value, isNewRecord: isNew, earnedPoints: earnedPointsRef.current, finalEscLevel: isEscalation ? currentEscLevel : null, kukuMaster: isKukuRecordTarget ? checkKukuMasterCelebration() : false });
+          const speedCmp = compareAndSaveRun(isEscalation ? `quiz_${type}_esc` : `quiz_${type}_${activeLevel}_${course.mode}_${course.value}`, runItemsRef.current, course.value);
+          setResult({ score, timeElapsed: course.value, mode: 'time', value: course.value, isNewRecord: isNew, earnedPoints: earnedPointsRef.current, finalEscLevel: isEscalation ? currentEscLevel : null, kukuMaster: isKukuRecordTarget ? checkKukuMasterCelebration() : false, speedCmp });
           setView('result');
         }
       }, [timeLeft, course.mode, score, course.value, setView, setResult, type, level, isEscalation, currentEscLevel, isKukuRecordTarget]);
@@ -3916,7 +3954,8 @@
                     value: 0,
                     isNewRecord: false,
                     earnedPoints: earnedPointsRef.current,
-                    finalEscLevel: isEscalation ? currentEscLevel : null
+                    finalEscLevel: isEscalation ? currentEscLevel : null,
+                    speedCmp: compareAndSaveRun(`quiz_${type}_esc`, runItemsRef.current, finalTime)
                   });
                   setView('result');
                 } else {
@@ -4281,6 +4320,1004 @@
       </div>
     );
 
+
+    // ===== 前回との速さ比べ（ほめる表示用）=====
+    // 既存の保存キーには触らず、新しいキー sansu_speed_history に
+    // 「前回の1問ごとの時間」だけを残し、結果画面で前回の自分と比べる。
+    const SPEED_HISTORY_KEY = 'sansu_speed_history';
+    const fmtSecJa = (s) => { const v = Math.max(0, Math.round(Number(s) || 0)); return v >= 60 ? `${Math.floor(v / 60)}分${v % 60}秒` : `${v}秒`; };
+    const loadSpeedHistory = () => { const h = safeGetJSON(SPEED_HISTORY_KEY, {}); return (h && typeof h === 'object' && !Array.isArray(h)) ? h : {}; };
+    const compareAndSaveRun = (runKey, items, totalSec) => {
+      const hist = loadSpeedHistory();
+      const prev = hist[runKey];
+      let cmp = { hasPrev: false, fasterCount: 0, prevTotalSec: null, totalSec, totalFaster: false };
+      if (prev && prev.items && typeof prev.items === 'object') {
+        let faster = 0;
+        (items || []).forEach(it => {
+          const p = prev.items[it.key];
+          if (it && it.correct && p && p.correct && Number.isFinite(p.ms) && Number.isFinite(it.ms) && it.ms < p.ms) faster++;
+        });
+        cmp = { hasPrev: true, fasterCount: faster, prevTotalSec: Number.isFinite(prev.totalSec) ? prev.totalSec : null, totalSec, totalFaster: Number.isFinite(prev.totalSec) ? totalSec < prev.totalSec : false };
+      }
+      const itemMap = {};
+      (items || []).forEach(it => { if (it && it.key) itemMap[it.key] = { ms: Number.isFinite(it.ms) ? it.ms : 0, correct: !!it.correct }; });
+      hist[runKey] = { items: itemMap, totalSec, date: new Date().toISOString() };
+      try { localStorage.setItem(SPEED_HISTORY_KEY, JSON.stringify(hist)); } catch (e) {}
+      return cmp;
+    };
+    // 結果画面に出す「前回の自分と比べた」ほめ表示
+    const SpeedCmpBanner = ({ cmp }) => {
+      if (!cmp || !cmp.hasPrev) return null;
+      return (
+        <div className="bg-green-50 border-2 border-green-300 rounded-2xl p-4 mb-6 text-center">
+          {cmp.fasterCount > 0 && <p className="text-xl font-extrabold text-green-700">🎉 前回より 速くなった問題が {cmp.fasterCount}問 あるよ！</p>}
+          {cmp.totalFaster && cmp.prevTotalSec !== null && <p className="text-lg font-bold text-green-700 mt-1">前回は {fmtSecJa(cmp.prevTotalSec)} → 今回は {fmtSecJa(cmp.totalSec)}。速くなったね！</p>}
+          {cmp.fasterCount === 0 && !cmp.totalFaster && <p className="text-lg font-bold text-gray-600">前回と くらべたよ。つぎは もっと速く なるよ！</p>}
+        </div>
+      );
+    };
+
+    // ===== 九九: ④「にがてな もんだい なくしちゃえ！」用 =====
+    // 苦手な問題そのものを優先して15問出す。足りない分は苦手な問題と
+    // 同じ段の他の問題で埋める。苦手な問題がまだ無い子には通常の九九から15問出す。
+    const getWeakDans = () => {
+      const analysis = analyzeKukuStats(loadKukuStats());
+      const set = new Set();
+      Object.values(analysis.facts).forEach(f => { if (f.weak) set.add(f.n1); });
+      return [...set].sort((a, b) => a - b);
+    };
+    const getWeakKukuFacts = () => {
+      const analysis = analyzeKukuStats(loadKukuStats());
+      return Object.values(analysis.facts).filter(f => f.weak)
+        .sort((x, y) => (y.weight - x.weight) || (x.n1 - y.n1) || (x.n2 - y.n2));
+    };
+    const makeKukuFocusProblems = (count = 15) => {
+      const analysis = analyzeKukuStats(loadKukuStats());
+      const all = Object.values(analysis.facts);
+      const weakFacts = all.filter(f => f.weak)
+        .sort((x, y) => (y.weight - x.weight) || (x.n1 - y.n1) || (x.n2 - y.n2));
+      const picked = [];
+      const used = new Set();
+      const take = (f) => { picked.push({ n1: f.n1, n2: f.n2, ans: f.n1 * f.n2 }); used.add(kukuFactKey(f.n1, f.n2)); };
+      const takeWeighted = (pool, n) => {
+        const rest = [...pool];
+        while (n > 0 && rest.length) {
+          const total = rest.reduce((s, f) => s + Math.max(0.01, f.weight), 0);
+          let r = Math.random() * total;
+          let idx = rest.length - 1;
+          for (let i = 0; i < rest.length; i++) { r -= Math.max(0.01, rest[i].weight); if (r <= 0) { idx = i; break; } }
+          take(rest.splice(idx, 1)[0]);
+          n--;
+        }
+      };
+      // 1) 苦手な問題そのものを優先（苦手な順に最大で count 問まで）
+      weakFacts.slice(0, count).forEach(take);
+      // 2) 足りなければ、苦手な問題と同じ段の他の問題で埋める
+      if (picked.length < count && weakFacts.length) {
+        const weakDanSet = new Set(weakFacts.map(f => f.n1));
+        takeWeighted(all.filter(f => weakDanSet.has(f.n1) && !used.has(kukuFactKey(f.n1, f.n2))), count - picked.length);
+      }
+      // 3) それでも足りなければ（苦手が無い場合を含む）、通常の九九から埋める
+      if (picked.length < count) {
+        takeWeighted(all.filter(f => !used.has(kukuFactKey(f.n1, f.n2))), count - picked.length);
+      }
+      // 出す順番はシャッフルする
+      for (let i = picked.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [picked[i], picked[j]] = [picked[j], picked[i]]; }
+      return picked;
+    };
+
+    // ===== 図の部品（●のまとまり）=====
+    const TenFrame = ({ filled = 0, empty = 0, crossFrom = -1, filledColor = 'bg-red-400 border-red-500' }) => {
+      const cells = [];
+      const total = filled + empty;
+      for (let i = 0; i < total; i++) {
+        const isFilled = i < filled;
+        const crossed = crossFrom >= 0 && isFilled && i >= crossFrom;
+        cells.push(
+          <div key={i} className={`relative w-8 h-8 sm:w-10 sm:h-10 rounded-full border-4 ${isFilled ? filledColor : 'bg-white border-gray-300'} flex items-center justify-center shrink-0`}>
+            {crossed && <span className="absolute text-gray-800 font-extrabold text-lg sm:text-2xl leading-none">✕</span>}
+          </div>
+        );
+      }
+      return <div className="inline-flex flex-wrap gap-1.5 bg-white border-2 border-gray-300 rounded-2xl p-2 justify-center" style={{ maxWidth: '17rem' }}>{cells}</div>;
+    };
+    const DotRow = ({ count, color = 'bg-sky-400 border-sky-500' }) => (
+      <div className="inline-flex flex-wrap gap-1.5 justify-center" style={{ maxWidth: '15rem' }}>
+        {Array.from({ length: count }).map((_, i) => <div key={i} className={`w-8 h-8 sm:w-10 sm:h-10 rounded-full border-4 ${color} shrink-0`}></div>)}
+      </div>
+    );
+    const SplitDots = ({ total, splitAt, firstColor = 'bg-green-400 border-green-500', restColor = 'bg-sky-400 border-sky-500' }) => (
+      <div className="inline-flex flex-wrap gap-1.5 justify-center" style={{ maxWidth: '15rem' }}>
+        {Array.from({ length: total }).map((_, i) => <div key={i} className={`w-8 h-8 sm:w-10 sm:h-10 rounded-full border-4 ${i < splitAt ? firstColor : restColor} shrink-0`}></div>)}
+      </div>
+    );
+    // 数字キーの配置・間隔は、たし算レベル1（メインクイズの数字キー）と完全に同じにする
+    const StepNumPad = ({ onDigit, onDelete, disabled }) => (
+      <div className="w-full max-w-md grid grid-cols-3 gap-2 sm:gap-3 md:gap-4 px-1 sm:px-2">
+        {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
+          <button key={num} onClick={() => onDigit(num.toString())} disabled={disabled} className={`bg-white text-xl sm:text-3xl md:text-4xl font-bold text-gray-700 py-3 sm:py-5 md:py-6 rounded-xl sm:rounded-2xl transition-all ${disabled ? 'opacity-50 cursor-not-allowed' : 'shadow-[0_4px_0_#e5e7eb] active:shadow-[0_0px_0_#e5e7eb] active:translate-y-[4px]'}`}>{num}</button>
+        ))}
+        <button onClick={onDelete} disabled={disabled} className={`bg-gray-200 text-sm sm:text-xl md:text-2xl font-bold text-gray-700 py-3 sm:py-5 md:py-6 rounded-xl sm:rounded-2xl transition-all ${disabled ? 'opacity-50 cursor-not-allowed' : 'shadow-[0_4px_0_#d1d5db] active:shadow-[0_0px_0_#d1d5db] active:translate-y-[4px]'}`}>けす</button>
+        <button onClick={() => onDigit('0')} disabled={disabled} className={`bg-white text-xl sm:text-3xl md:text-4xl font-bold text-gray-700 py-3 sm:py-5 md:py-6 rounded-xl sm:rounded-2xl transition-all ${disabled ? 'opacity-50 cursor-not-allowed' : 'shadow-[0_4px_0_#e5e7eb] active:shadow-[0_0px_0_#e5e7eb] active:translate-y-[4px]'}`}>0</button>
+        <div></div>
+      </div>
+    );
+
+    // ===== ステップ式ドリル共通エンジン（さくらんぼ計算／ひき算ステップ）=====
+    const StepDrillView = ({ setView, config }) => {
+      const theme = getTheme(config.themeType);
+      const TOTAL = 10;
+      const [phase, setPhase] = useState('intro'); // intro | countdown | playing | result
+      const [countdown, setCountdown] = useState(3);
+      const [queue, setQueue] = useState([]);
+      const [index, setIndex] = useState(0);
+      const [step, setStep] = useState(0);
+      const [input, setInput] = useState('');
+      const [stepStatus, setStepStatus] = useState('idle'); // idle | correct | wrong
+      const [results, setResults] = useState([]);
+      const [finalTime, setFinalTime] = useState(0);
+      const [speedCmp, setSpeedCmp] = useState(null);
+      const startRef = useRef(null);
+      const problemStartRef = useRef(null);
+      const problemWrongRef = useRef(false);
+      const earnedRef = useRef(0);
+      const judgedRef = useRef(false);
+      const timeoutRef = useRef(null);
+      const inputRef = useRef('');
+      const updateInput = (v) => { inputRef.current = v; setInput(v); };
+
+      const problem = queue[index];
+      const steps = problem ? config.stepsOf(problem) : [];
+      const curStep = steps[step];
+      const score = results.filter(r => r.correct).length;
+
+      const startRun = useCallback(() => {
+        if (timeoutRef.current) clearTimeout(timeoutRef.current);
+        const probs = [];
+        let prevKey = null;
+        for (let i = 0; i < TOTAL; i++) {
+          let p = config.makeProblem();
+          let guard = 0;
+          while (p.key === prevKey && guard++ < 20) p = config.makeProblem();
+          probs.push(p);
+          prevKey = p.key;
+        }
+        judgedRef.current = false;
+        problemWrongRef.current = false;
+        earnedRef.current = 0;
+        setQueue(probs);
+        setIndex(0);
+        setStep(0);
+        updateInput('');
+        setStepStatus('idle');
+        setResults([]);
+        setFinalTime(0);
+        setSpeedCmp(null);
+        setCountdown(3);
+        setPhase('countdown');
+        let c = 3;
+        const timer = setInterval(() => {
+          c -= 1;
+          if (c <= 0) {
+            clearInterval(timer);
+            const t = Date.now();
+            startRef.current = t;
+            problemStartRef.current = t;
+            setCountdown(null);
+            setPhase('playing');
+          } else {
+            setCountdown(c);
+          }
+        }, 1000);
+      }, [config]);
+
+      useEffect(() => () => { if (timeoutRef.current) clearTimeout(timeoutRef.current); }, []);
+
+      const finishProblem = useCallback((finalResults) => {
+        const totalSec = startRef.current ? Math.max(1, Math.round((Date.now() - startRef.current) / 1000)) : 0;
+        setFinalTime(totalSec);
+        setSpeedCmp(compareAndSaveRun(config.runKey, finalResults, totalSec));
+        setPhase('result');
+      }, [config]);
+
+      const judge = useCallback((nextInput) => {
+        if (phase !== 'playing' || stepStatus !== 'idle' || !curStep || judgedRef.current) return;
+        const verdict = judgeKukuInput(curStep.expected, nextInput);
+        updateInput(nextInput);
+        if (verdict === 'continue') return;
+        judgedRef.current = true;
+        const correct = verdict === 'correct';
+        if (correct) {
+          playCorrectSound();
+          setStepStatus('correct');
+        } else {
+          problemWrongRef.current = true;
+          setStepStatus('wrong');
+        }
+        timeoutRef.current = setTimeout(() => {
+          judgedRef.current = false;
+          updateInput('');
+          setStepStatus('idle');
+          if (step + 1 < steps.length) {
+            setStep(step + 1);
+          } else {
+            const ms = problemStartRef.current ? Date.now() - problemStartRef.current : 0;
+            const rec = { key: problem.key, ms, correct: !problemWrongRef.current };
+            const finalResults = [...results, rec];
+            setResults(finalResults);
+            if (rec.correct) {
+              addPoints(config.themeType, 1, config.pointsMode, TOTAL, 1);
+              earnedRef.current += 1;
+            } else {
+              saveMistake(config.themeType, { n1: problem.n1, op: problem.op, n2: problem.n2 });
+            }
+            if (index + 1 >= queue.length) {
+              finishProblem(finalResults);
+            } else {
+              problemWrongRef.current = false;
+              problemStartRef.current = Date.now();
+              setIndex(index + 1);
+              setStep(0);
+            }
+          }
+        }, correct ? 650 : 1400);
+      }, [phase, stepStatus, curStep, step, steps.length, results, index, queue.length, problem, config, finishProblem]);
+
+      const handleInput = useCallback((digit) => {
+        if (phase !== 'playing' || stepStatus !== 'idle' || judgedRef.current) return;
+        judge(inputRef.current + digit);
+      }, [phase, stepStatus, judge]);
+
+      const handleDelete = useCallback(() => {
+        if (phase !== 'playing' || stepStatus !== 'idle' || judgedRef.current) return;
+        updateInput(inputRef.current.slice(0, -1));
+      }, [phase, stepStatus]);
+
+      useEffect(() => {
+        const onKey = (e) => {
+          if (e.key >= '0' && e.key <= '9') handleInput(e.key);
+          else if (e.key === 'Backspace') handleDelete();
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+      }, [handleInput, handleDelete]);
+
+      if (phase === 'intro') {
+        return (
+          <div className={`flex flex-col items-center justify-center min-h-screen ${theme.bg} p-4 sm:p-6 animate-in fade-in duration-500`}>
+            <div className={`bg-white p-6 sm:p-8 rounded-3xl shadow-xl w-full max-w-lg text-center border-4 ${theme.border}`}>
+              <h2 className={`text-3xl sm:text-4xl font-extrabold ${theme.text} mb-3`}>{config.title}</h2>
+              <div className="text-base sm:text-lg font-bold text-gray-600 mb-6 text-left">{config.intro}</div>
+              <div className="flex flex-col gap-4">
+                <button onClick={startRun} className={`relative ${theme.btn} text-white text-xl font-bold py-4 rounded-2xl`}>スタート（10問）</button>
+                <button onClick={() => setView('level')} className="bg-gray-200 text-gray-700 text-lg font-bold py-4 rounded-2xl shadow-[0_6px_0_#9ca3af] active:translate-y-[6px]">もどる</button>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      if (phase === 'result') {
+        return (
+          <div className={`flex flex-col items-center justify-center min-h-screen ${theme.bg} p-6 animate-in fade-in duration-500`}>
+            <div className={`bg-white p-8 rounded-3xl shadow-xl w-full max-w-lg text-center border-4 ${theme.border}`}>
+              <Award className={`w-20 h-20 ${theme.text} mx-auto mb-4`} />
+              <h2 className={`text-3xl font-extrabold ${theme.text} mb-2`}>{config.title}</h2>
+              <div className="bg-gray-50 rounded-2xl p-6 mb-6">
+                <p className="text-2xl font-bold mb-2">{score === TOTAL ? `${TOTAL}問 ぜんぶ正解！🎉` : `${TOTAL}問中 ${score}問 正解！`}</p>
+                <p className="text-3xl font-extrabold text-gray-700">{fmtSecJa(finalTime)}</p>
+                <p className="text-base font-bold text-gray-600 mt-3">ステップを まちがえた問題は、つぎに また 出てくるよ。あせらず ゆっくり やろう！</p>
+              </div>
+              <SpeedCmpBanner cmp={speedCmp} />
+              {earnedRef.current > 0 && (
+                <div className="flex justify-center mb-6">
+                  <div className="bg-yellow-100 border-2 border-yellow-300 text-yellow-700 px-6 py-2 rounded-full font-bold text-lg md:text-xl flex items-center gap-2 shadow-sm">
+                    <Star className="w-6 h-6 fill-yellow-500 text-yellow-500 inline-block" />
+                    {earnedRef.current} pt ゲット！
+                  </div>
+                </div>
+              )}
+              <div className="flex flex-col gap-4">
+                <button onClick={startRun} className={`relative ${theme.btn} text-white text-xl font-bold py-4 rounded-2xl`}>もう1回やる</button>
+                <button onClick={() => setView('level')} className="bg-gray-200 text-gray-700 text-lg font-bold py-4 rounded-2xl shadow-[0_6px_0_#9ca3af] active:translate-y-[6px]">もどる</button>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      return (
+        <div className={`flex flex-col min-h-screen ${theme.bg} font-sans`}>
+          <div className="flex flex-wrap justify-between items-center p-2 sm:p-4 bg-white shadow-sm sticky top-0 z-[100] shrink-0">
+            <button onClick={() => setView('level')} className="flex items-center gap-2 text-gray-500 hover:text-gray-800 font-bold px-2 sm:px-4 py-2 rounded-lg hover:bg-gray-100 transition-colors shrink-0">
+              <ArrowLeft className="w-5 h-5 inline-block" /> <span>もどる</span>
+            </button>
+            <div className="text-xs sm:text-base md:text-xl font-extrabold text-gray-800 leading-tight text-center order-3 w-full mt-1 sm:order-none sm:w-auto sm:mt-0">{config.title}</div>
+            <div className="flex items-center gap-1 font-bold text-yellow-500 text-xl bg-yellow-50 px-3 py-1 rounded-full shrink-0">
+              <Star className="w-6 h-6 fill-current inline-block" /> {score}/{TOTAL}
+            </div>
+          </div>
+          <div className="flex-1 relative flex flex-col items-center w-full bg-white sm:rounded-t-3xl shadow-lg p-4">
+            {phase === 'countdown' && (
+              <div className="fixed inset-0 bg-white/80 backdrop-blur-sm z-[60] flex flex-col items-center justify-center">
+                <div key={countdown} className="text-8xl sm:text-9xl md:text-[200px] font-extrabold text-orange-500 animate-in zoom-in duration-300">
+                  {countdown === 3 ? '３' : countdown === 2 ? '２' : '１'}
+                </div>
+                <div className="text-xl sm:text-2xl md:text-3xl mt-4 sm:mt-8 font-bold text-gray-600 animate-pulse">じゅんびは いいかな？</div>
+              </div>
+            )}
+            <div className="w-full max-w-md">
+              <div className="flex justify-between items-center mt-2 mb-1">
+                <span className={`font-extrabold ${theme.text}`}>{Math.min(index + 1, TOTAL)} / {TOTAL}問目</span>
+                <span className="font-bold text-gray-500 text-sm">ステップ {Math.min(step + 1, steps.length)} / {steps.length}</span>
+              </div>
+              <div className="w-full h-4 bg-gray-100 rounded-full overflow-hidden border border-gray-200">
+                <div className="h-full bg-green-400 transition-all duration-300" style={{ width: `${(results.length / TOTAL) * 100}%` }}></div>
+              </div>
+            </div>
+            <div className="relative flex flex-col items-center mt-6 w-full max-w-md">
+              {stepStatus === 'correct' && (
+                <div className="absolute -top-4 left-1/2 -translate-x-1/2 z-30 animate-in zoom-in duration-200 pointer-events-none">
+                  <Circle className="w-28 h-28 md:w-36 md:h-36 text-green-500/80 inline-block" strokeWidth={3} />
+                </div>
+              )}
+              {stepStatus === 'wrong' && (
+                <div className="absolute -top-4 left-1/2 -translate-x-1/2 z-30 animate-in zoom-in duration-200 pointer-events-none">
+                  <X className="w-28 h-28 md:w-36 md:h-36 text-red-500/80 inline-block" strokeWidth={3} />
+                </div>
+              )}
+              <div className="text-5xl md:text-6xl font-bold text-center tracking-widest">{problem ? config.equationOf(problem) : ''}</div>
+              <div className="mt-5 flex justify-center min-h-[64px]">{curStep ? curStep.figure : null}</div>
+              <p className="mt-4 text-2xl md:text-3xl font-extrabold text-gray-800 text-center">{curStep ? curStep.prompt : ''}</p>
+              <div className={`mt-4 w-36 h-24 rounded-2xl flex items-center justify-center text-5xl font-bold border-4 ${stepStatus === 'wrong' ? 'bg-red-50 border-red-400 text-red-500' : stepStatus === 'correct' ? 'bg-green-50 border-green-400 text-green-600' : 'bg-gray-100 border-orange-400'}`}>
+                {input || '?'}
+              </div>
+              {stepStatus === 'wrong' && curStep && (
+                <div className="mt-4 p-3 bg-red-50 border-4 border-red-300 rounded-2xl w-full max-w-md animate-in zoom-in text-center shadow-sm">
+                  <span className="text-sm md:text-base font-bold text-red-800 block">せいかいは コレだよ！</span>
+                  <span className="text-3xl md:text-4xl font-extrabold text-red-600">{curStep.expected}</span>
+                </div>
+              )}
+            </div>
+            <div className="mt-6 pb-8 w-full flex justify-center">
+              <StepNumPad onDigit={handleInput} onDelete={handleDelete} disabled={phase !== 'playing' || stepStatus !== 'idle'} />
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    // ===== ① さくらんぼ計算（たし算）=====
+    // プリントのさくらんぼ計算と同じ形: 後ろの数の下にさくらんぼ（2つの丸）が出て、
+    // 丸に入る数字を入力する。丸がそろうと「10 + ○」の行が手がかりとして出て、
+    // 最後の答えは元の式（a + b = □）に入力する。
+    // 説明文は入れない。ポイント・記録は従来どおり（runKey / pointsMode ともに 'sakuranbo'）。
+    const SakuranboView = ({ setView }) => {
+      const theme = getTheme('add');
+      const TOTAL = 10;
+      const TITLE = '🍒 さくらんぼ計算';
+      const [phase, setPhase] = useState('intro'); // intro | countdown | playing | result
+      const [countdown, setCountdown] = useState(3);
+      const [queue, setQueue] = useState([]);
+      const [index, setIndex] = useState(0);
+      const [field, setField] = useState('L'); // L | R | A いま入力する場所
+      const [valL, setValL] = useState('');
+      const [valR, setValR] = useState('');
+      const [valA, setValA] = useState('');
+      const [doneL, setDoneL] = useState(false);
+      const [doneR, setDoneR] = useState(false);
+      const [wrongField, setWrongField] = useState(null); // まちがえた丸（赤く光る）
+      const [status, setStatus] = useState('idle'); // idle | correct | wrong（問題全体の判定）
+      const [results, setResults] = useState([]);
+      const [finalTime, setFinalTime] = useState(0);
+      const [speedCmp, setSpeedCmp] = useState(null);
+      const startRef = useRef(null);
+      const problemStartRef = useRef(null);
+      const problemWrongRef = useRef(false);
+      const earnedRef = useRef(0);
+      const busyRef = useRef(false);
+      const timeoutRef = useRef(null);
+      const flashRef = useRef(null);
+      // 問題表示エリア（○/×オーバーレイの位置決め用）
+      const wrapRef = useRef(null);
+
+      const problem = queue[index];
+      const answer = problem ? problem.a + problem.b : 0;
+      const needL = problem ? 10 - problem.a : 0;     // 前の数と合わせて10になる数
+      const needR = problem ? problem.b - needL : 0;  // のこり
+      const score = results.filter(r => r.correct).length;
+
+      const makeProblem = () => {
+        let a = 2, b = 2;
+        do { a = rInt(2, 9); b = rInt(2, 9); } while (a + b < 11);
+        return { a, b, n1: a, op: '+', n2: b, key: `${a}+${b}` };
+      };
+
+      const resetProblemState = useCallback(() => {
+        if (flashRef.current) clearTimeout(flashRef.current);
+        setField('L');
+        setValL('');
+        setValR('');
+        setValA('');
+        setDoneL(false);
+        setDoneR(false);
+        setWrongField(null);
+        setStatus('idle');
+        busyRef.current = false;
+      }, []);
+
+      const startRun = useCallback(() => {
+        if (timeoutRef.current) clearTimeout(timeoutRef.current);
+        const probs = [];
+        let prevKey = null;
+        for (let i = 0; i < TOTAL; i++) {
+          let p = makeProblem();
+          let guard = 0;
+          while (p.key === prevKey && guard++ < 20) p = makeProblem();
+          probs.push(p);
+          prevKey = p.key;
+        }
+        problemWrongRef.current = false;
+        earnedRef.current = 0;
+        setQueue(probs);
+        setIndex(0);
+        resetProblemState();
+        setResults([]);
+        setFinalTime(0);
+        setSpeedCmp(null);
+        setCountdown(3);
+        setPhase('countdown');
+        let c = 3;
+        const timer = setInterval(() => {
+          c -= 1;
+          if (c <= 0) {
+            clearInterval(timer);
+            const t = Date.now();
+            startRef.current = t;
+            problemStartRef.current = t;
+            setCountdown(null);
+            setPhase('playing');
+          } else {
+            setCountdown(c);
+          }
+        }, 1000);
+      }, [resetProblemState]);
+
+      useEffect(() => () => {
+        if (timeoutRef.current) clearTimeout(timeoutRef.current);
+        if (flashRef.current) clearTimeout(flashRef.current);
+      }, []);
+
+      const finishRun = useCallback((finalResults) => {
+        const totalSec = startRef.current ? Math.max(1, Math.round((Date.now() - startRef.current) / 1000)) : 0;
+        setFinalTime(totalSec);
+        setSpeedCmp(compareAndSaveRun('sakuranbo', finalResults, totalSec));
+        setPhase('result');
+      }, []);
+
+      // 問題1問の記録と、次の問題（または結果）への移動
+      const completeProblem = useCallback((answerCorrect) => {
+        if (!problem) return;
+        const ms = problemStartRef.current ? Date.now() - problemStartRef.current : 0;
+        const rec = { key: problem.key, ms, correct: !problemWrongRef.current };
+        const finalResults = [...results, rec];
+        setResults(finalResults);
+        if (rec.correct) {
+          addPoints('add', 1, 'sakuranbo', TOTAL, 1);
+          earnedRef.current += 1;
+        } else {
+          saveMistake('add', { n1: problem.n1, op: problem.op, n2: problem.n2 });
+        }
+        timeoutRef.current = setTimeout(() => {
+          busyRef.current = false;
+          if (index + 1 >= queue.length) {
+            finishRun(finalResults);
+          } else {
+            problemWrongRef.current = false;
+            problemStartRef.current = Date.now();
+            resetProblemState();
+            setIndex(index + 1);
+          }
+        }, answerCorrect ? 650 : 1400);
+      }, [problem, results, index, queue.length, finishRun, resetProblemState]);
+
+      const handleInput = useCallback((digit) => {
+        if (phase !== 'playing' || status !== 'idle' || busyRef.current || !problem) return;
+        if (field === 'L' || field === 'R') {
+          const expected = field === 'L' ? needL : needR;
+          if (parseInt(digit, 10) === expected) {
+            if (field === 'L') { setValL(digit); setDoneL(true); setField('R'); }
+            else { setValR(digit); setDoneR(true); setField('A'); }
+          } else {
+            // まちがい: その丸を赤く光らせて消し、もう一度入れさせる（問題は「まちがいあり」で記録）
+            problemWrongRef.current = true;
+            busyRef.current = true;
+            if (field === 'L') setValL(digit); else setValR(digit);
+            setWrongField(field);
+            flashRef.current = setTimeout(() => {
+              setWrongField(null);
+              if (field === 'L') setValL(''); else setValR('');
+              busyRef.current = false;
+            }, 550);
+          }
+          return;
+        }
+        // field === 'A' : 元の式（a + b = □）の答え（即判定）
+        const next = valA + digit;
+        const verdict = judgeKukuInput(answer, next);
+        if (verdict === 'continue') { setValA(next); return; }
+        busyRef.current = true;
+        setValA(next);
+        if (verdict === 'correct') {
+          playCorrectSound();
+          setStatus('correct');
+        } else {
+          problemWrongRef.current = true;
+          setStatus('wrong');
+        }
+        completeProblem(verdict === 'correct');
+      }, [phase, status, field, problem, needL, needR, valA, answer, completeProblem]);
+
+      const handleDelete = useCallback(() => {
+        if (phase !== 'playing' || status !== 'idle' || busyRef.current) return;
+        if (field === 'A') setValA((v) => v.slice(0, -1));
+      }, [phase, status, field]);
+
+      useEffect(() => {
+        const onKey = (e) => {
+          if (e.key >= '0' && e.key <= '9') handleInput(e.key);
+          else if (e.key === 'Backspace') handleDelete();
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+      }, [handleInput, handleDelete]);
+
+      if (phase === 'intro') {
+        return (
+          <div className={`flex flex-col items-center justify-center min-h-screen ${theme.bg} p-4 sm:p-6 animate-in fade-in duration-500`}>
+            <div className={`bg-white p-6 sm:p-8 rounded-3xl shadow-xl w-full max-w-lg text-center border-4 ${theme.border}`}>
+              <h2 className={`text-3xl sm:text-4xl font-extrabold ${theme.text} mb-6`}>{TITLE}</h2>
+              <div className="flex flex-col gap-4">
+                <button onClick={startRun} className={`relative ${theme.btn} text-white text-xl font-bold py-4 rounded-2xl`}>スタート（10問）</button>
+                <button onClick={() => setView('level')} className="bg-gray-200 text-gray-700 text-lg font-bold py-4 rounded-2xl shadow-[0_6px_0_#9ca3af] active:translate-y-[6px]">もどる</button>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      if (phase === 'result') {
+        return (
+          <div className={`flex flex-col items-center justify-center min-h-screen ${theme.bg} p-6 animate-in fade-in duration-500`}>
+            <div className={`bg-white p-8 rounded-3xl shadow-xl w-full max-w-lg text-center border-4 ${theme.border}`}>
+              <Award className={`w-20 h-20 ${theme.text} mx-auto mb-4`} />
+              <h2 className={`text-3xl font-extrabold ${theme.text} mb-2`}>{TITLE}</h2>
+              <div className="bg-gray-50 rounded-2xl p-6 mb-6">
+                <p className="text-2xl font-bold mb-2">{score === TOTAL ? `${TOTAL}問 ぜんぶ正解！🎉` : `${TOTAL}問中 ${score}問 正解！`}</p>
+                <p className="text-3xl font-extrabold text-gray-700">{fmtSecJa(finalTime)}</p>
+              </div>
+              <SpeedCmpBanner cmp={speedCmp} />
+              {earnedRef.current > 0 && (
+                <div className="flex justify-center mb-6">
+                  <div className="bg-yellow-100 border-2 border-yellow-300 text-yellow-700 px-6 py-2 rounded-full font-bold text-lg md:text-xl flex items-center gap-2 shadow-sm">
+                    <Star className="w-6 h-6 fill-yellow-500 text-yellow-500 inline-block" />
+                    {earnedRef.current} pt ゲット！
+                  </div>
+                </div>
+              )}
+              <div className="flex flex-col gap-4">
+                <button onClick={startRun} className={`relative ${theme.btn} text-white text-xl font-bold py-4 rounded-2xl`}>もう1回やる</button>
+                <button onClick={() => setView('level')} className="bg-gray-200 text-gray-700 text-lg font-bold py-4 rounded-2xl shadow-[0_6px_0_#9ca3af] active:translate-y-[6px]">もどる</button>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      // さくらんぼの丸（入力欄）
+      const cherry = (which, val, done) => {
+        const isActive = field === which && !done && status === 'idle';
+        const isWrong = wrongField === which;
+        const cls = isWrong
+          ? 'bg-red-700 border-red-900 text-white'
+          : done
+            ? 'bg-green-400 border-green-600 text-white'
+            : isActive
+              ? 'bg-rose-400 border-rose-600 text-white ring-4 ring-orange-300 scale-110'
+              : 'bg-rose-300 border-rose-500 text-white';
+        return (
+          <button type="button" aria-label="さくらんぼの丸"
+            onClick={() => { if (!done && status === 'idle' && !busyRef.current && (which === 'L' || doneL)) setField(which); }}
+            className={`w-[72px] h-[72px] rounded-full border-4 flex items-center justify-center text-4xl font-extrabold shadow-md transition-all ${cls}`}>
+            {val || ''}
+          </button>
+        );
+      };
+
+      return (
+        <div className={`flex flex-col min-h-screen ${theme.bg} font-sans`}>
+          <div className="flex flex-wrap justify-between items-center p-2 sm:p-4 bg-white shadow-sm sticky top-0 z-[100] shrink-0">
+            <button onClick={() => setView('level')} className="flex items-center gap-2 text-gray-500 hover:text-gray-800 font-bold px-2 sm:px-4 py-2 rounded-lg hover:bg-gray-100 transition-colors shrink-0">
+              <ArrowLeft className="w-5 h-5 inline-block" /> <span>もどる</span>
+            </button>
+            <div className="text-xs sm:text-base md:text-xl font-extrabold text-gray-800 leading-tight text-center order-3 w-full mt-1 sm:order-none sm:w-auto sm:mt-0">{TITLE}</div>
+            <div className="flex items-center gap-1 font-bold text-yellow-500 text-xl bg-yellow-50 px-3 py-1 rounded-full shrink-0">
+              <Star className="w-6 h-6 fill-current inline-block" /> {score}/{TOTAL}
+            </div>
+          </div>
+          <div className="flex-1 relative flex flex-col items-center w-full bg-white sm:rounded-t-3xl shadow-lg p-4">
+            {phase === 'countdown' && (
+              <div className="fixed inset-0 bg-white/80 backdrop-blur-sm z-[60] flex flex-col items-center justify-center">
+                <div key={countdown} className="text-8xl sm:text-9xl md:text-[200px] font-extrabold text-orange-500 animate-in zoom-in duration-300">
+                  {countdown === 3 ? '３' : countdown === 2 ? '２' : '１'}
+                </div>
+                <div className="text-xl sm:text-2xl md:text-3xl mt-4 sm:mt-8 font-bold text-gray-600 animate-pulse">じゅんびは いいかな？</div>
+              </div>
+            )}
+            <div className="w-full max-w-md">
+              <div className="flex justify-between items-center mt-2 mb-1">
+                <span className={`font-extrabold ${theme.text}`}>{Math.min(index + 1, TOTAL)} / {TOTAL}問目</span>
+              </div>
+              <div className="w-full h-4 bg-gray-100 rounded-full overflow-hidden border border-gray-200">
+                <div className="h-full bg-green-400 transition-all duration-300" style={{ width: `${(results.length / TOTAL) * 100}%` }}></div>
+              </div>
+            </div>
+            <div ref={wrapRef} className="relative mt-6 w-full max-w-md">
+              {status === 'correct' && (
+                <div className="absolute -top-6 left-1/2 -translate-x-1/2 z-30 animate-in zoom-in duration-200 pointer-events-none">
+                  <Circle className="w-28 h-28 md:w-36 md:h-36 text-green-500/80 inline-block" strokeWidth={3} />
+                </div>
+              )}
+              {status === 'wrong' && (
+                <div className="absolute -top-6 left-1/2 -translate-x-1/2 z-30 animate-in zoom-in duration-200 pointer-events-none">
+                  <X className="w-28 h-28 md:w-36 md:h-36 text-red-500/80 inline-block" strokeWidth={3} />
+                </div>
+              )}
+              {problem && (
+                <div className={`relative mx-auto w-[300px] ${doneL && doneR ? 'h-[292px]' : 'h-[186px]'}`}>
+                  {/* 元の式: a + b = □（答えは ここに入力する） */}
+                  <span className="absolute top-[6px] w-14 text-center text-6xl font-extrabold" style={{ left: 8 }}>
+                    <span className={doneL && doneR ? 'text-blue-600' : ''}>{problem.a}</span>
+                  </span>
+                  <span className="absolute top-[6px] w-8 text-center text-6xl font-bold" style={{ left: 68 }}>+</span>
+                  <span className="absolute top-[6px] w-14 text-center text-6xl font-extrabold" style={{ left: 104 }}>{problem.b}</span>
+                  <span className="absolute top-[6px] w-8 text-center text-6xl font-bold" style={{ left: 164 }}>=</span>
+                  <button type="button" aria-label="答え"
+                    onClick={() => { if (doneL && doneR && status === 'idle' && !busyRef.current) setField('A'); }}
+                    className={`absolute top-0 w-20 h-20 rounded-2xl flex items-center justify-center text-5xl font-bold border-4 transition-all ${status === 'wrong' ? 'bg-red-50 border-red-400 text-red-500' : status === 'correct' ? 'bg-green-50 border-green-400 text-green-600' : field === 'A' ? 'bg-gray-100 border-orange-400 ring-4 ring-orange-200' : 'bg-gray-100 border-gray-300'}`}
+                    style={{ left: 202 }}>
+                    {valA || '?'}
+                  </button>
+                  {/* 後ろの数の下のさくらんぼ */}
+                  <svg width="120" height="36" viewBox="0 0 120 36" className="absolute" style={{ left: 72, top: 76 }} aria-hidden="true">
+                    <path d="M60 2 Q74 -5 86 2 Q74 9 60 2 Z" fill="#65a30d" />
+                    <path d="M60 4 L10 34 M60 4 L110 34" stroke="#65a30d" strokeWidth="6" strokeLinecap="round" fill="none" />
+                  </svg>
+                  <span className="absolute" style={{ left: 46, top: 108 }}>{cherry('L', valL, doneL)}</span>
+                  <span className="absolute" style={{ left: 146, top: 108 }}>{cherry('R', valR, doneR)}</span>
+                  {/* 丸がそろったら: 矢印と「10 + ○」（考え方の手がかり。矢印は固定レイアウト内の決まった座標で描く） */}
+                  {doneL && doneR && (
+                    <React.Fragment>
+                      <svg className="absolute inset-0 z-20 pointer-events-none animate-in fade-in duration-500" width="300" height="292" viewBox="0 0 300 292" aria-hidden="true">
+                        <defs>
+                          <marker id="skbArrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                            <path d="M 0 0 L 10 5 L 0 10 z" fill="#2563eb" />
+                          </marker>
+                          <marker id="skbArrowOrange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                            <path d="M 0 0 L 10 5 L 0 10 z" fill="#ea580c" />
+                          </marker>
+                        </defs>
+                        <path d="M 36 80 C 30 140, 36 190, 48 226" fill="none" stroke="#2563eb" strokeWidth="5" strokeLinecap="round" opacity="0.85" markerEnd="url(#skbArrowBlue)" />
+                        <path d="M 82 184 C 81 202, 76 214, 72 224" fill="none" stroke="#2563eb" strokeWidth="5" strokeLinecap="round" opacity="0.85" markerEnd="url(#skbArrowBlue)" />
+                        <path d="M 182 184 L 182 226" fill="none" stroke="#ea580c" strokeWidth="5" strokeLinecap="round" opacity="0.85" markerEnd="url(#skbArrowOrange)" />
+                      </svg>
+                      <span className="absolute w-[72px] text-center text-5xl font-extrabold text-blue-600 animate-in fade-in duration-500" style={{ left: 22, top: 234 }}>10</span>
+                      <span className="absolute w-[30px] text-center text-5xl font-bold animate-in fade-in duration-500" style={{ left: 100, top: 234 }}>+</span>
+                      <span className="absolute w-[72px] text-center text-5xl font-extrabold text-orange-600 animate-in fade-in duration-500" style={{ left: 146, top: 234 }}>{needR}</span>
+                    </React.Fragment>
+                  )}
+                </div>
+              )}
+              {status === 'wrong' && (
+                <div className="mt-4 p-3 bg-red-50 border-4 border-red-300 rounded-2xl w-full max-w-md animate-in zoom-in text-center shadow-sm">
+                  <span className="text-sm md:text-base font-bold text-red-800 block">せいかいは コレだよ！</span>
+                  <span className="text-3xl md:text-4xl font-extrabold text-red-600">{answer}</span>
+                </div>
+              )}
+            </div>
+            <div className="mt-6 pb-8 w-full flex justify-center">
+              <StepNumPad onDigit={handleInput} onDelete={handleDelete} disabled={phase !== 'playing' || status !== 'idle'} />
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    // ===== ③ ひき算ステップ（繰り下がり）=====
+    // さくらんぼ計算と同じ考え方: 13を「10」と「3」に分ける枝分かれ図で手順を見せる。
+    // ステップ1: 枝分かれ図のまま「10 − b =」を入力。ステップ2: 「10−b の答え」と「一の位」が
+    // 矢印で下に集まる図になり、「答え + 一の位 =」を入力（これが元の式の答えになる）。
+    // 説明文は最小限（プロンプトは式だけ）。●/✕の図は使わない。
+    const subBranchFigure = (p, stage, first) => (
+      <div className="relative w-[300px]" style={{ height: stage === 1 ? 200 : 152 }}>
+        <span className={`absolute w-14 text-center text-5xl font-extrabold ${stage === 1 ? 'text-gray-300' : 'text-gray-800'}`} style={{ left: 122, top: 0 }}>{p.a}</span>
+        <svg width="120" height="30" viewBox="0 0 120 30" className="absolute" style={{ left: 90, top: 50 }} aria-hidden="true">
+          <path d="M60 2 L10 28 M60 2 L110 28" stroke="#65a30d" strokeWidth="6" strokeLinecap="round" fill="none" opacity={stage === 1 ? 0.3 : 1} />
+        </svg>
+        <span className={`absolute w-[72px] h-[72px] rounded-full border-4 flex items-center justify-center text-4xl font-extrabold ${stage === 1 ? 'bg-blue-500 border-blue-700 text-white' : 'bg-blue-100 border-blue-400 text-blue-700'}`} style={{ left: 64, top: 78 }}>{stage === 1 ? first : 10}</span>
+        <span className="absolute w-[72px] h-[72px] rounded-full border-4 flex items-center justify-center text-4xl font-extrabold bg-orange-100 border-orange-400 text-orange-700" style={{ left: 164, top: 78 }}>{p.ones}</span>
+        {stage === 1 && (
+          <React.Fragment>
+            <span className="absolute w-[30px] text-center text-4xl font-extrabold text-gray-500" style={{ left: 135, top: 94 }}>+</span>
+            <svg className="absolute inset-0 pointer-events-none animate-in fade-in duration-500" width="300" height="200" viewBox="0 0 300 200" aria-hidden="true">
+              <defs>
+                <marker id="subArrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 0 0 L 10 5 L 0 10 z" fill="#2563eb" />
+                </marker>
+                <marker id="subArrowOrange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 0 0 L 10 5 L 0 10 z" fill="#ea580c" />
+                </marker>
+              </defs>
+              <path d="M 100 154 C 104 172, 118 184, 136 192" fill="none" stroke="#2563eb" strokeWidth="5" strokeLinecap="round" opacity="0.85" markerEnd="url(#subArrowBlue)" />
+              <path d="M 200 154 C 196 172, 182 184, 164 192" fill="none" stroke="#ea580c" strokeWidth="5" strokeLinecap="round" opacity="0.85" markerEnd="url(#subArrowOrange)" />
+            </svg>
+          </React.Fragment>
+        )}
+      </div>
+    );
+    const subStepsConfig = {
+      themeType: 'sub',
+      title: 'ひき算 ステップれんしゅう',
+      runKey: 'substeps',
+      pointsMode: 'substeps',
+      makeProblem: () => {
+        const a = rInt(11, 18);
+        const ones = a - 10;
+        const b = rInt(ones + 1, 9);
+        return { a, b, ones, n1: a, op: '-', n2: b, key: `${a}-${b}` };
+      },
+      equationOf: (p) => `${p.a} − ${p.b} = ？`,
+      stepsOf: (p) => {
+        const first = 10 - p.b;
+        return [
+          { prompt: `10 − ${p.b} =`, expected: first, figure: subBranchFigure(p, 0, first) },
+          { prompt: `${first} + ${p.ones} =`, expected: p.a - p.b, figure: subBranchFigure(p, 1, first) }
+        ];
+      },
+      intro: (
+        <React.Fragment>
+          <p className="mb-3">くり下がりの ある ひき算を、「10から ひく」やり方で ゆっくり といていくよ。</p>
+          <p className="mb-3">たとえば <span className="font-extrabold text-blue-600">13 − 8</span> は…</p>
+          <ol className="list-none flex flex-col gap-2 font-bold text-gray-700">
+            <li>① 10 から 8 を ひくと <span className="text-blue-600 font-extrabold">2</span></li>
+            <li>② 2 と 3（13の 一の位）を たして <span className="font-extrabold">5</span></li>
+          </ol>
+          <p className="mt-3">図を 見ながら、1ステップずつ すすもう！</p>
+        </React.Fragment>
+      )
+    };
+    const SubStepsView = ({ setView }) => <StepDrillView setView={setView} config={subStepsConfig} />;
+
+    // ===== ② 10のまとまりクイズ =====
+    const TenMadeView = ({ setView }) => {
+      const theme = getTheme('add');
+      const [mode, setMode] = useState(null); // 'time60' | 'count20'
+      const [phase, setPhase] = useState('select'); // select | countdown | playing | result
+      const [countdown, setCountdown] = useState(3);
+      const [n, setN] = useState(5);
+      const [status, setStatus] = useState('idle'); // idle | correct | wrong
+      const [results, setResults] = useState([]);
+      const [timeLeft, setTimeLeft] = useState(60);
+      const [finalTime, setFinalTime] = useState(0);
+      const [speedCmp, setSpeedCmp] = useState(null);
+      const startRef = useRef(null);
+      const problemStartRef = useRef(null);
+      const earnedRef = useRef(0);
+      const busyRef = useRef(false);
+      const finishedRef = useRef(false);
+      const timeoutRef = useRef(null);
+      const resultsRef = useRef([]);
+      const score = results.filter(r => r.correct).length;
+      const TOTAL_COUNT = 20;
+
+      const finishRun = useCallback((finalResults, totalSec) => {
+        if (finishedRef.current) return;
+        finishedRef.current = true;
+        setFinalTime(totalSec);
+        setSpeedCmp(compareAndSaveRun(`tenmade_${mode}`, finalResults, totalSec));
+        setPhase('result');
+      }, [mode]);
+
+      const nextProblem = useCallback((cur) => {
+        let nn = rInt(1, 9);
+        let guard = 0;
+        while (nn === cur && guard++ < 20) nn = rInt(1, 9);
+        setN(nn);
+        problemStartRef.current = Date.now();
+        setStatus('idle');
+        busyRef.current = false;
+      }, []);
+
+      const startRun = useCallback((m) => {
+        if (timeoutRef.current) clearTimeout(timeoutRef.current);
+        setMode(m);
+        finishedRef.current = false;
+        busyRef.current = false;
+        earnedRef.current = 0;
+        resultsRef.current = [];
+        setResults([]);
+        setTimeLeft(60);
+        setFinalTime(0);
+        setSpeedCmp(null);
+        setStatus('idle');
+        setCountdown(3);
+        setPhase('countdown');
+        let c = 3;
+        const timer = setInterval(() => {
+          c -= 1;
+          if (c <= 0) {
+            clearInterval(timer);
+            const t = Date.now();
+            startRef.current = t;
+            let nn = rInt(1, 9);
+            setN(nn);
+            problemStartRef.current = t;
+            setCountdown(null);
+            setPhase('playing');
+          } else {
+            setCountdown(c);
+          }
+        }, 1000);
+      }, []);
+
+      useEffect(() => {
+        if (phase !== 'playing' || mode !== 'time60') return;
+        const timer = setInterval(() => {
+          if (!startRef.current) return;
+          const left = 60 - Math.floor((Date.now() - startRef.current) / 1000);
+          setTimeLeft(Math.max(0, left));
+          if (left <= 0) {
+            clearInterval(timer);
+            finishRun(resultsRef.current, 60);
+          }
+        }, 250);
+        return () => clearInterval(timer);
+      }, [phase, mode, finishRun]);
+
+      useEffect(() => () => { if (timeoutRef.current) clearTimeout(timeoutRef.current); }, []);
+
+      const judge = useCallback((d) => {
+        if (phase !== 'playing' || status !== 'idle' || busyRef.current || finishedRef.current) return;
+        busyRef.current = true;
+        const correct = d === 10 - n;
+        const ms = problemStartRef.current ? Date.now() - problemStartRef.current : 0;
+        const rec = { key: `10-${n}`, ms, correct };
+        const finalResults = [...resultsRef.current, rec];
+        resultsRef.current = finalResults;
+        setResults(finalResults);
+        setStatus(correct ? 'correct' : 'wrong');
+        if (correct) {
+          playCorrectSound();
+          addPoints('add', 1, 'tenmade', mode === 'time60' ? 60 : 20, 1);
+          earnedRef.current += 1;
+        } else {
+          saveMistake('add', { n1: n, op: '+', n2: 10 - n });
+        }
+        timeoutRef.current = setTimeout(() => {
+          if (finishedRef.current) return;
+          if (mode === 'count20' && finalResults.length >= TOTAL_COUNT) {
+            const totalSec = startRef.current ? Math.max(1, Math.round((Date.now() - startRef.current) / 1000)) : 0;
+            finishRun(finalResults, totalSec);
+          } else {
+            nextProblem(n);
+          }
+        }, correct ? 450 : 1100);
+      }, [phase, status, n, mode, finishRun, nextProblem]);
+
+      useEffect(() => {
+        const onKey = (e) => { if (e.key >= '0' && e.key <= '9') judge(parseInt(e.key, 10)); };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+      }, [judge]);
+
+      if (phase === 'select') {
+        return (
+          <div className={`flex flex-col items-center justify-center min-h-screen ${theme.bg} p-4 sm:p-6 animate-in fade-in duration-500`}>
+            <div className={`bg-white p-6 sm:p-8 rounded-3xl shadow-xl w-full max-w-lg text-center border-4 ${theme.border}`}>
+              <h2 className={`text-3xl sm:text-4xl font-extrabold ${theme.text} mb-6`}>🔟 10のまとまりクイズ</h2>
+              <div className="flex flex-col gap-4">
+                <button onClick={() => startRun('time60')} className="relative bg-red-400 hover:bg-red-500 shadow-[0_6px_0_#b91c1c] text-white py-4 px-4 rounded-2xl transition-all active:translate-y-[6px]">
+                  <span className="text-xl md:text-2xl font-extrabold block">1分間 チャレンジ</span>
+                </button>
+                <button onClick={() => startRun('count20')} className="relative bg-orange-400 hover:bg-orange-500 shadow-[0_6px_0_#c2410c] text-white py-4 px-4 rounded-2xl transition-all active:translate-y-[6px]">
+                  <span className="text-xl md:text-2xl font-extrabold block">20問 コース</span>
+                </button>
+                <button onClick={() => setView('level')} className="bg-gray-200 text-gray-700 text-lg font-bold py-4 rounded-2xl shadow-[0_6px_0_#9ca3af] active:translate-y-[6px]">もどる</button>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      if (phase === 'result') {
+        return (
+          <div className={`flex flex-col items-center justify-center min-h-screen ${theme.bg} p-6 animate-in fade-in duration-500`}>
+            <div className={`bg-white p-8 rounded-3xl shadow-xl w-full max-w-lg text-center border-4 ${theme.border}`}>
+              <Award className={`w-20 h-20 ${theme.text} mx-auto mb-4`} />
+              <h2 className={`text-3xl font-extrabold ${theme.text} mb-2`}>10のまとまりクイズ</h2>
+              <div className="bg-gray-50 rounded-2xl p-6 mb-6">
+                <p className="text-2xl font-bold mb-2">{mode === 'time60' ? `1分間で ${score}問 正解！` : `20問中 ${score}問 正解！`}</p>
+                <p className="text-3xl font-extrabold text-gray-700">{fmtSecJa(finalTime)}</p>
+              </div>
+              <SpeedCmpBanner cmp={speedCmp} />
+              {earnedRef.current > 0 && (
+                <div className="flex justify-center mb-6">
+                  <div className="bg-yellow-100 border-2 border-yellow-300 text-yellow-700 px-6 py-2 rounded-full font-bold text-lg md:text-xl flex items-center gap-2 shadow-sm">
+                    <Star className="w-6 h-6 fill-yellow-500 text-yellow-500 inline-block" />
+                    {earnedRef.current} pt ゲット！
+                  </div>
+                </div>
+              )}
+              <div className="flex flex-col gap-4">
+                <button onClick={() => startRun(mode)} className={`relative ${theme.btn} text-white text-xl font-bold py-4 rounded-2xl`}>もう1回やる</button>
+                <button onClick={() => setPhase('select')} className="bg-white text-gray-700 text-lg font-bold py-4 rounded-2xl border-2 border-gray-300 shadow-[0_6px_0_#d1d5db] active:translate-y-[6px]">コースを えらび直す</button>
+                <button onClick={() => setView('level')} className="bg-gray-200 text-gray-700 text-lg font-bold py-4 rounded-2xl shadow-[0_6px_0_#9ca3af] active:translate-y-[6px]">もどる</button>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      return (
+        <div className={`flex flex-col min-h-screen ${theme.bg} font-sans`}>
+          <div className="flex flex-wrap justify-between items-center p-2 sm:p-4 bg-white shadow-sm sticky top-0 z-[100] shrink-0">
+            <button onClick={() => setView('level')} className="flex items-center gap-2 text-gray-500 hover:text-gray-800 font-bold px-2 sm:px-4 py-2 rounded-lg hover:bg-gray-100 transition-colors shrink-0">
+              <ArrowLeft className="w-5 h-5 inline-block" /> <span>もどる</span>
+            </button>
+            <div className="text-xs sm:text-base md:text-xl font-extrabold text-gray-800 leading-tight text-center order-3 w-full mt-1 sm:order-none sm:w-auto sm:mt-0">10のまとまりクイズ（{mode === 'time60' ? '1分間' : '20問'}）</div>
+            <div className="flex items-center gap-2 shrink-0">
+              {mode === 'time60' && <div className="text-xl font-bold text-gray-600">⏳ {timeLeft}秒</div>}
+              <div className="flex items-center gap-1 font-bold text-yellow-500 text-xl bg-yellow-50 px-3 py-1 rounded-full">
+                <Star className="w-6 h-6 fill-current inline-block" /> {score}
+              </div>
+            </div>
+          </div>
+          <div className="flex-1 relative flex flex-col items-center w-full bg-white sm:rounded-t-3xl shadow-lg p-4">
+            {phase === 'countdown' && (
+              <div className="fixed inset-0 bg-white/80 backdrop-blur-sm z-[60] flex flex-col items-center justify-center">
+                <div key={countdown} className="text-8xl sm:text-9xl md:text-[200px] font-extrabold text-orange-500 animate-in zoom-in duration-300">
+                  {countdown === 3 ? '３' : countdown === 2 ? '２' : '１'}
+                </div>
+                <div className="text-xl sm:text-2xl md:text-3xl mt-4 sm:mt-8 font-bold text-gray-600 animate-pulse">じゅんびは いいかな？</div>
+              </div>
+            )}
+            <div className="relative flex flex-col items-center mt-8 w-full max-w-md">
+              {status === 'correct' && (
+                <div className="absolute -top-4 left-1/2 -translate-x-1/2 z-30 animate-in zoom-in duration-200 pointer-events-none">
+                  <Circle className="w-28 h-28 md:w-36 md:h-36 text-green-500/80 inline-block" strokeWidth={3} />
+                </div>
+              )}
+              {status === 'wrong' && (
+                <div className="absolute -top-4 left-1/2 -translate-x-1/2 z-30 animate-in zoom-in duration-200 pointer-events-none">
+                  <X className="w-28 h-28 md:w-36 md:h-36 text-red-500/80 inline-block" strokeWidth={3} />
+                </div>
+              )}
+              <p className="mt-2 text-5xl md:text-6xl font-extrabold text-gray-800 text-center tracking-widest">{n} と <span className={status === 'correct' ? 'text-green-600' : status === 'wrong' ? 'text-red-500' : 'text-orange-500'}>{status === 'idle' ? '〇' : 10 - n}</span> で 10</p>
+              <div className="mt-4 origin-top scale-[0.65] -mb-8 opacity-90">
+                <TenFrame filled={n} empty={10 - n} filledColor="bg-red-400 border-red-500" />
+              </div>
+              {mode === 'count20' && <p className="mt-4 font-extrabold text-red-600">{Math.min(results.length + 1, TOTAL_COUNT)} / {TOTAL_COUNT}問目</p>}
+            </div>
+            <div className="mt-8 pb-8 w-full max-w-md grid grid-cols-3 gap-2 sm:gap-3 md:gap-4 px-1 sm:px-2">
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
+                <button key={num} onClick={() => judge(num)} disabled={phase !== 'playing' || status !== 'idle'} className={`bg-white text-xl sm:text-3xl md:text-4xl font-bold text-gray-700 py-3 sm:py-5 md:py-6 rounded-xl sm:rounded-2xl transition-all ${phase !== 'playing' || status !== 'idle' ? 'opacity-50 cursor-not-allowed' : 'shadow-[0_4px_0_#e5e7eb] active:shadow-[0_0px_0_#e5e7eb] active:translate-y-[4px]'}`}>{num}</button>
+              ))}
+            </div>
+          </div>
+        </div>
+      );
+    };
+
     const KukuView = ({ setView }) => {
       const theme = getTheme('mul');
       const [phase, setPhase] = useState('select'); // select | countdown | playing | result
@@ -4302,6 +5339,7 @@
       const [danRandomMap, setDanRandomMap] = useState(() => loadKukuDanRandomMap());
       const [danRandomMode, setDanRandomMode] = useState(false); // 今の①がランダム出題かどうか
       const [danJustRandom, setDanJustRandom] = useState(false); // 今回ランダムに切り替わったか
+      const [speedCmp, setSpeedCmp] = useState(null); // 前回の自分との速さ比べ（結果画面用）
       const saveKukuRecord = (totalSec) => {
         const records = safeGetJSON('sansu_records', {});
         if (!records.mul) records.mul = {};
@@ -4329,7 +5367,8 @@
       const retryList = selectKukuRetry(results);
       const wrongCount = results.filter(r => !r.correct).length;
       const slowCount = results.filter(r => r.correct && r.elapsedMs >= KUKU_SLOW_MS).length;
-      const stageLabel = stage === 'dan' ? `${dan}のだんだけ${isRetry ? '' : danRandomMode ? '（ランダム）' : '（じゅんばん）'}` : stage === 'table' ? '九九表を見ながら' : stage === 'all' ? '81問全部' : '';
+      const stageLabel = stage === 'dan' ? `${dan}のだんだけ${isRetry ? '' : danRandomMode ? '（ランダム）' : '（じゅんばん）'}` : stage === 'table' ? '九九表を見ながら' : stage === 'all' ? '81問全部' : stage === 'focus' ? 'にがてな もんだい なくしちゃえ！' : '';
+      const weakFacts = getWeakKukuFacts();
 
       const startRun = useCallback((problems, retry) => {
         if (timerRef.current) clearInterval(timerRef.current);
@@ -4350,6 +5389,7 @@
         setKukuMasterPending(false);
         setShowKukuMaster(false);
         setDanJustRandom(false);
+        setSpeedCmp(null);
         setPhase('countdown');
         setCountdown(3);
         let c = 3;
@@ -4377,6 +5417,9 @@
           const randomMode = !!map[nextDan];
           setDanRandomMode(randomMode);
           startRun(makeKukuDanProblems(nextDan, randomMode), false);
+        } else if (nextStage === 'focus') {
+          setDanRandomMode(false);
+          startRun(makeKukuFocusProblems(15), false);
         } else {
           setDanRandomMode(false);
           startRun(makeKukuProblems(), false);
@@ -4428,6 +5471,9 @@
             setDanJustRandom(true);
           }
         }
+        // 前回の自分との速さ比べ（結果画面でほめる表示に使う）
+        const speedItems = finalResults.map(r => ({ key: kukuFactKey(r.n1, r.n2), ms: r.elapsedMs, correct: r.correct }));
+        setSpeedCmp(compareAndSaveRun(`kuku_${stage}_${dan || ''}`, speedItems, totalSec));
         // 九九マスターのお祝いは、新記録のくす玉と重ならないよう順番に出す
         setKukuMasterPending(checkKukuMasterCelebration());
         setPhase('result');
@@ -4467,7 +5513,7 @@
             problemStartRef.current = Date.now();
           }
         }, correct ? 600 : 1500);
-      }, [phase, status, problem, results, index, queue.length, finishRun]);
+      }, [phase, status, problem, results, index, queue.length, finishRun, stage]);
 
       const handleInput = useCallback((digit) => {
         if (phase !== 'playing' || status !== 'idle' || judgedRef.current) return;
@@ -4516,6 +5562,16 @@
                   <div className="text-xl sm:text-2xl font-extrabold text-orange-700">③ 81問全部</div>
                   <p className="text-sm sm:text-base font-bold text-gray-600 mt-1">表なしで、九九81問 ぜんぶに ちょうせん！</p>
                 </button>
+                <div className="bg-rose-50 border-2 border-rose-300 rounded-2xl p-4">
+                  <div className="text-xl sm:text-2xl font-extrabold text-rose-700">④ にがてな もんだい なくしちゃえ！</div>
+                  <p className="text-sm sm:text-base font-bold text-gray-600 mt-1 mb-3">まちがえたり、時間が かかったりした もんだいを、15問 しゅうちゅうして 出すよ</p>
+                  {weakFacts.length > 0 ? (
+                    <p className="text-base sm:text-lg font-extrabold text-rose-600 mb-3">にがて な もんだい: {weakFacts.slice(0, 8).map(f => `${f.n1}×${f.n2}`).join('・')}{weakFacts.length > 8 ? ' など' : ''}</p>
+                  ) : (
+                    <p className="text-base sm:text-lg font-bold text-gray-500 mb-3">にがて な もんだいは まだ ないよ。九九から 15問 出すよ</p>
+                  )}
+                  <button onClick={() => startStage('focus')} className="w-full bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white text-lg sm:text-xl font-extrabold py-3 rounded-2xl shadow-[0_4px_0_#be123c] active:shadow-[0_0px_0_#be123c] active:translate-y-[4px] transition-all">スタート（15問）</button>
+                </div>
               </div>
               <button onClick={() => setView('course')} className="mt-4 w-full bg-white hover:bg-gray-50 border-2 border-gray-300 rounded-2xl p-4 text-left shadow-[0_4px_0_#d1d5db] active:shadow-[0_0px_0_#d1d5db] active:translate-y-[4px] transition-all">
                 <div className="text-xl sm:text-2xl font-extrabold text-gray-700">ふつうのコース</div>
@@ -4571,6 +5627,7 @@
                   ))}
                 </div>
               )}
+              <SpeedCmpBanner cmp={speedCmp} />
               {earnedRef.current > 0 && (
                 <div className="flex justify-center mb-6">
                   <div className="bg-yellow-100 border-2 border-yellow-300 text-yellow-700 px-6 py-2 rounded-full font-bold text-lg md:text-xl flex items-center gap-2 shadow-sm">
@@ -4594,7 +5651,7 @@
                 {stage === 'table' && (
                   <button onClick={() => startStage('all')} className="relative bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white text-lg md:text-xl font-extrabold py-4 px-4 rounded-2xl shadow-[0_6px_0_#b45309] active:shadow-[0_0px_0_#b45309] active:translate-y-[6px] transition-all">つぎの段階：表なしで 81問全部に ちょうせん！</button>
                 )}
-                <button onClick={() => startStage(stage, dan)} className={`relative ${theme.btn} text-white text-xl font-bold py-4 rounded-2xl active:translate-y-[6px]`}>{stage === 'dan' ? `${dan}のだんを もう1回やる` : stage === 'table' ? '九九表を見ながら もう1回やる' : '九九81問を もう1回やる'}</button>
+                <button onClick={() => startStage(stage, dan)} className={`relative ${theme.btn} text-white text-xl font-bold py-4 rounded-2xl active:translate-y-[6px]`}>{stage === 'dan' ? `${dan}のだんを もう1回やる` : stage === 'table' ? '九九表を見ながら もう1回やる' : stage === 'focus' ? 'にがてな もんだいを もう1回やる' : '九九81問を もう1回やる'}</button>
                 <button onClick={() => { setDanRandomMap(loadKukuDanRandomMap()); setPhase('select'); }} className="bg-white text-gray-700 text-lg font-bold py-4 rounded-2xl border-2 border-gray-300 shadow-[0_6px_0_#d1d5db] active:translate-y-[6px]">段階を えらび直す</button>
                 <button onClick={() => setView('level')} className="bg-gray-200 text-gray-700 text-lg font-bold py-4 rounded-2xl shadow-[0_6px_0_#9ca3af] active:translate-y-[6px] flex items-center justify-center gap-2">もどる</button>
               </div>
@@ -4662,6 +5719,7 @@
                 <div className="mt-4 p-3 bg-red-50 border-4 border-red-300 rounded-2xl w-full max-w-md animate-in zoom-in text-center shadow-sm">
                   <span className="text-sm md:text-base font-bold text-red-800 block">せいかいは コレだよ！</span>
                   <span className="text-3xl md:text-4xl font-extrabold text-red-600 tracking-widest">{problem.n1} × {problem.n2} = {problem.ans}</span>
+                  <span className="block text-xl md:text-2xl font-extrabold text-red-500 mt-1">（{kukuReadingText(problem.n1, problem.n2)}）</span>
                 </div>
               )}
             </div>
@@ -4764,6 +5822,7 @@
                     {result.mode==='unlimited' ? '無制限モード' : result.mode==='count' ? `${Math.floor(result.timeElapsed/60)}分${result.timeElapsed%60}秒` : `${Math.floor(result.value/60)}分間`}
                   </p>
                 </div>
+                <SpeedCmpBanner cmp={result.speedCmp} />
               </React.Fragment>
             )}
             
@@ -4794,7 +5853,7 @@
       const [backupMsg, setBackupMsg] = useState('');
       const [confirmRestore, setConfirmRestore] = useState(false);
 
-      const BACKUP_KEYS = ['sansu_records', 'sansu_mistakes', 'sansu_kuku_stats', 'sansu_button_order_v2', 'sansu_notified_unlocks', 'sansu_last_visit_date', 'sansu_access_streak', 'sansu_sound_enabled'];
+      const BACKUP_KEYS = ['sansu_records', 'sansu_mistakes', 'sansu_kuku_stats', 'sansu_button_order_v2', 'sansu_notified_unlocks', 'sansu_last_visit_date', 'sansu_access_streak', 'sansu_sound_enabled', 'sansu_speed_history'];
       const makeBackupCode = () => {
         const data = {};
         BACKUP_KEYS.forEach(k => { const v = localStorage.getItem(k); if (v !== null) data[k] = v; });
@@ -5446,6 +6505,9 @@
           {view === 'quiz' && <QuizView type={type} level={level} course={course} setView={setView} setResult={setResult} isEscalation={isEscalation} />}
           {view === 'result' && <ResultView result={result} type={type} level={level} setView={setView} />}
           {view === 'kuku' && <KukuView setView={setView} />}
+          {view === 'sakuranbo' && <SakuranboView setView={setView} />}
+          {view === 'tenmade' && <TenMadeView setView={setView} />}
+          {view === 'substeps' && <SubStepsView setView={setView} />}
           {view === 'records' && <RecordsView setView={setView} />}
           {view === 'print' && <PrintView setView={setView} />}
         </div>
