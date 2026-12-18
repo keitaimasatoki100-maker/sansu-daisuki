@@ -4961,7 +4961,8 @@
                       </div>
                     </div>
                   </div>
-                  {/* 10 + ○ = □ */}
+                  {/* 10 + ○ = □（さくらんぼの丸が2つとも そろってから表示） */}
+                  {doneL && doneR && (
                   <div className="mt-7 flex items-center justify-center gap-2 sm:gap-3">
                     <span className="text-5xl md:text-6xl font-bold whitespace-nowrap">10 +</span>
                     <span className={`text-5xl md:text-6xl font-extrabold ${doneR ? 'text-gray-800' : 'text-gray-300'}`}>{doneR ? needR : '？'}</span>
@@ -4972,6 +4973,7 @@
                       {valA || '?'}
                     </button>
                   </div>
+                  )}
                 </React.Fragment>
               )}
               {status === 'wrong' && (
