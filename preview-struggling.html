@@ -4662,9 +4662,9 @@
     };
 
     // ===== ① さくらんぼ計算（たし算）=====
-    // 式と答えの入力だけのシンプルな形。手順の説明文や段階式の図は入れない。
-    // 式の下に小さな10の枠（●）を置くが、見なくても解ける。
-    // ポイント・記録は従来どおり（runKey / pointsMode ともに 'sakuranbo'）。
+    // プリントのさくらんぼ計算と同じ形: 後ろの数の下にさくらんぼ（2つの丸）が出て、
+    // 丸に入る数字を入力してから、「10 + ○ = □」の答えを入力する。
+    // 説明文は入れない。ポイント・記録は従来どおり（runKey / pointsMode ともに 'sakuranbo'）。
     const SakuranboView = ({ setView }) => {
       const theme = getTheme('add');
       const TOTAL = 10;
@@ -4673,8 +4673,14 @@
       const [countdown, setCountdown] = useState(3);
       const [queue, setQueue] = useState([]);
       const [index, setIndex] = useState(0);
-      const [input, setInput] = useState('');
-      const [status, setStatus] = useState('idle'); // idle | correct | wrong
+      const [field, setField] = useState('L'); // L | R | A いま入力する場所
+      const [valL, setValL] = useState('');
+      const [valR, setValR] = useState('');
+      const [valA, setValA] = useState('');
+      const [doneL, setDoneL] = useState(false);
+      const [doneR, setDoneR] = useState(false);
+      const [wrongField, setWrongField] = useState(null); // まちがえた丸（赤く光る）
+      const [status, setStatus] = useState('idle'); // idle | correct | wrong（問題全体の判定）
       const [results, setResults] = useState([]);
       const [finalTime, setFinalTime] = useState(0);
       const [speedCmp, setSpeedCmp] = useState(null);
@@ -4682,13 +4688,14 @@
       const problemStartRef = useRef(null);
       const problemWrongRef = useRef(false);
       const earnedRef = useRef(0);
-      const judgedRef = useRef(false);
+      const busyRef = useRef(false);
       const timeoutRef = useRef(null);
-      const inputRef = useRef('');
-      const updateInput = (v) => { inputRef.current = v; setInput(v); };
+      const flashRef = useRef(null);
 
       const problem = queue[index];
       const answer = problem ? problem.a + problem.b : 0;
+      const needL = problem ? 10 - problem.a : 0;     // 前の数と合わせて10になる数
+      const needR = problem ? problem.b - needL : 0;  // のこり
       const score = results.filter(r => r.correct).length;
 
       const makeProblem = () => {
@@ -4696,6 +4703,19 @@
         do { a = rInt(2, 9); b = rInt(2, 9); } while (a + b < 11);
         return { a, b, n1: a, op: '+', n2: b, key: `${a}+${b}` };
       };
+
+      const resetProblemState = useCallback(() => {
+        if (flashRef.current) clearTimeout(flashRef.current);
+        setField('L');
+        setValL('');
+        setValR('');
+        setValA('');
+        setDoneL(false);
+        setDoneR(false);
+        setWrongField(null);
+        setStatus('idle');
+        busyRef.current = false;
+      }, []);
 
       const startRun = useCallback(() => {
         if (timeoutRef.current) clearTimeout(timeoutRef.current);
@@ -4708,13 +4728,11 @@
           probs.push(p);
           prevKey = p.key;
         }
-        judgedRef.current = false;
         problemWrongRef.current = false;
         earnedRef.current = 0;
         setQueue(probs);
         setIndex(0);
-        updateInput('');
-        setStatus('idle');
+        resetProblemState();
         setResults([]);
         setFinalTime(0);
         setSpeedCmp(null);
@@ -4734,9 +4752,12 @@
             setCountdown(c);
           }
         }, 1000);
-      }, []);
+      }, [resetProblemState]);
 
-      useEffect(() => () => { if (timeoutRef.current) clearTimeout(timeoutRef.current); }, []);
+      useEffect(() => () => {
+        if (timeoutRef.current) clearTimeout(timeoutRef.current);
+        if (flashRef.current) clearTimeout(flashRef.current);
+      }, []);
 
       const finishRun = useCallback((finalResults) => {
         const totalSec = startRef.current ? Math.max(1, Math.round((Date.now() - startRef.current) / 1000)) : 0;
@@ -4745,53 +4766,73 @@
         setPhase('result');
       }, []);
 
-      const judge = useCallback((nextInput) => {
-        if (phase !== 'playing' || status !== 'idle' || !problem || judgedRef.current) return;
-        const verdict = judgeKukuInput(answer, nextInput);
-        updateInput(nextInput);
-        if (verdict === 'continue') return;
-        judgedRef.current = true;
-        const correct = verdict === 'correct';
-        if (correct) {
+      // 問題1問の記録と、次の問題（または結果）への移動
+      const completeProblem = useCallback((answerCorrect) => {
+        if (!problem) return;
+        const ms = problemStartRef.current ? Date.now() - problemStartRef.current : 0;
+        const rec = { key: problem.key, ms, correct: !problemWrongRef.current };
+        const finalResults = [...results, rec];
+        setResults(finalResults);
+        if (rec.correct) {
+          addPoints('add', 1, 'sakuranbo', TOTAL, 1);
+          earnedRef.current += 1;
+        } else {
+          saveMistake('add', { n1: problem.n1, op: problem.op, n2: problem.n2 });
+        }
+        timeoutRef.current = setTimeout(() => {
+          busyRef.current = false;
+          if (index + 1 >= queue.length) {
+            finishRun(finalResults);
+          } else {
+            problemWrongRef.current = false;
+            problemStartRef.current = Date.now();
+            resetProblemState();
+            setIndex(index + 1);
+          }
+        }, answerCorrect ? 650 : 1400);
+      }, [problem, results, index, queue.length, finishRun, resetProblemState]);
+
+      const handleInput = useCallback((digit) => {
+        if (phase !== 'playing' || status !== 'idle' || busyRef.current || !problem) return;
+        if (field === 'L' || field === 'R') {
+          const expected = field === 'L' ? needL : needR;
+          if (parseInt(digit, 10) === expected) {
+            if (field === 'L') { setValL(digit); setDoneL(true); setField('R'); }
+            else { setValR(digit); setDoneR(true); setField('A'); }
+          } else {
+            // まちがい: その丸を赤く光らせて消し、もう一度入れさせる（問題は「まちがいあり」で記録）
+            problemWrongRef.current = true;
+            busyRef.current = true;
+            if (field === 'L') setValL(digit); else setValR(digit);
+            setWrongField(field);
+            flashRef.current = setTimeout(() => {
+              setWrongField(null);
+              if (field === 'L') setValL(''); else setValR('');
+              busyRef.current = false;
+            }, 550);
+          }
+          return;
+        }
+        // field === 'A' : 「10 + ○ = □」の答え（即判定）
+        const next = valA + digit;
+        const verdict = judgeKukuInput(answer, next);
+        if (verdict === 'continue') { setValA(next); return; }
+        busyRef.current = true;
+        setValA(next);
+        if (verdict === 'correct') {
           playCorrectSound();
           setStatus('correct');
         } else {
           problemWrongRef.current = true;
           setStatus('wrong');
         }
-        timeoutRef.current = setTimeout(() => {
-          judgedRef.current = false;
-          updateInput('');
-          setStatus('idle');
-          const ms = problemStartRef.current ? Date.now() - problemStartRef.current : 0;
-          const rec = { key: problem.key, ms, correct: !problemWrongRef.current };
-          const finalResults = [...results, rec];
-          setResults(finalResults);
-          if (rec.correct) {
-            addPoints('add', 1, 'sakuranbo', TOTAL, 1);
-            earnedRef.current += 1;
-          } else {
-            saveMistake('add', { n1: problem.n1, op: problem.op, n2: problem.n2 });
-          }
-          if (index + 1 >= queue.length) {
-            finishRun(finalResults);
-          } else {
-            problemWrongRef.current = false;
-            problemStartRef.current = Date.now();
-            setIndex(index + 1);
-          }
-        }, correct ? 650 : 1400);
-      }, [phase, status, problem, answer, results, index, queue.length, finishRun]);
-
-      const handleInput = useCallback((digit) => {
-        if (phase !== 'playing' || status !== 'idle' || judgedRef.current) return;
-        judge(inputRef.current + digit);
-      }, [phase, status, judge]);
+        completeProblem(verdict === 'correct');
+      }, [phase, status, field, problem, needL, needR, valA, answer, completeProblem]);
 
       const handleDelete = useCallback(() => {
-        if (phase !== 'playing' || status !== 'idle' || judgedRef.current) return;
-        updateInput(inputRef.current.slice(0, -1));
-      }, [phase, status]);
+        if (phase !== 'playing' || status !== 'idle' || busyRef.current) return;
+        if (field === 'A') setValA((v) => v.slice(0, -1));
+      }, [phase, status, field]);
 
       useEffect(() => {
         const onKey = (e) => {
@@ -4844,6 +4885,26 @@
         );
       }
 
+      // さくらんぼの丸（入力欄）
+      const cherry = (which, val, done) => {
+        const isActive = field === which && !done && status === 'idle';
+        const isWrong = wrongField === which;
+        const cls = isWrong
+          ? 'bg-red-700 border-red-900 text-white'
+          : done
+            ? 'bg-green-400 border-green-600 text-white'
+            : isActive
+              ? 'bg-rose-400 border-rose-600 text-white ring-4 ring-orange-300 scale-110'
+              : 'bg-rose-300 border-rose-500 text-white';
+        return (
+          <button type="button" aria-label="さくらんぼの丸"
+            onClick={() => { if (!done && status === 'idle' && !busyRef.current && (which === 'L' || doneL)) setField(which); }}
+            className={`w-[72px] h-[72px] sm:w-20 sm:h-20 rounded-full border-4 flex items-center justify-center text-4xl sm:text-5xl font-extrabold shadow-md transition-all ${cls}`}>
+            {val || ''}
+          </button>
+        );
+      };
+
       return (
         <div className={`flex flex-col min-h-screen ${theme.bg} font-sans`}>
           <div className="flex flex-wrap justify-between items-center p-2 sm:p-4 bg-white shadow-sm sticky top-0 z-[100] shrink-0">
@@ -4872,7 +4933,7 @@
                 <div className="h-full bg-green-400 transition-all duration-300" style={{ width: `${(results.length / TOTAL) * 100}%` }}></div>
               </div>
             </div>
-            <div className="relative flex flex-col items-center mt-8 w-full max-w-md">
+            <div className="relative flex flex-col items-center mt-6 w-full max-w-md">
               {status === 'correct' && (
                 <div className="absolute -top-6 left-1/2 -translate-x-1/2 z-30 animate-in zoom-in duration-200 pointer-events-none">
                   <Circle className="w-28 h-28 md:w-36 md:h-36 text-green-500/80 inline-block" strokeWidth={3} />
@@ -4883,16 +4944,35 @@
                   <X className="w-28 h-28 md:w-36 md:h-36 text-red-500/80 inline-block" strokeWidth={3} />
                 </div>
               )}
-              <div className="flex items-center justify-center gap-2 sm:gap-3 flex-wrap">
-                <span className="text-5xl md:text-6xl font-bold tracking-widest whitespace-nowrap">{problem ? `${problem.a} + ${problem.b} =` : ''}</span>
-                <div className={`w-24 h-24 rounded-2xl flex items-center justify-center text-5xl font-bold border-4 ${status === 'wrong' ? 'bg-red-50 border-red-400 text-red-500' : status === 'correct' ? 'bg-green-50 border-green-400 text-green-600' : 'bg-gray-100 border-orange-400'}`}>
-                  {input || '?'}
-                </div>
-              </div>
               {problem && (
-                <div className="mt-5 origin-top scale-[0.65] -mb-8 opacity-90">
-                  <TenFrame filled={problem.a} empty={10 - problem.a} filledColor="bg-red-400 border-red-500" />
-                </div>
+                <React.Fragment>
+                  {/* 問題と、後ろの数の下のさくらんぼ */}
+                  <div className="flex items-start justify-center">
+                    <span className="text-6xl md:text-7xl font-extrabold tracking-wider whitespace-nowrap">{problem.a} +&nbsp;</span>
+                    <div className="flex flex-col items-center">
+                      <span className="text-6xl md:text-7xl font-extrabold">{problem.b}</span>
+                      <svg width="190" height="44" viewBox="0 0 190 44" className="mt-1" aria-hidden="true">
+                        <path d="M95 2 Q112 -6 126 2 Q112 10 95 2 Z" fill="#65a30d" />
+                        <path d="M95 4 L38 42 M95 4 L152 42" stroke="#65a30d" strokeWidth="6" strokeLinecap="round" fill="none" />
+                      </svg>
+                      <div className="flex justify-between w-[190px] -mt-1">
+                        {cherry('L', valL, doneL)}
+                        {cherry('R', valR, doneR)}
+                      </div>
+                    </div>
+                  </div>
+                  {/* 10 + ○ = □ */}
+                  <div className="mt-7 flex items-center justify-center gap-2 sm:gap-3">
+                    <span className="text-5xl md:text-6xl font-bold whitespace-nowrap">10 +</span>
+                    <span className={`text-5xl md:text-6xl font-extrabold ${doneR ? 'text-gray-800' : 'text-gray-300'}`}>{doneR ? needR : '？'}</span>
+                    <span className="text-5xl md:text-6xl font-bold">=</span>
+                    <button type="button" aria-label="答え"
+                      onClick={() => { if (doneL && doneR && status === 'idle' && !busyRef.current) setField('A'); }}
+                      className={`w-24 h-24 rounded-2xl flex items-center justify-center text-5xl font-bold border-4 transition-all ${status === 'wrong' ? 'bg-red-50 border-red-400 text-red-500' : status === 'correct' ? 'bg-green-50 border-green-400 text-green-600' : field === 'A' ? 'bg-gray-100 border-orange-400 ring-4 ring-orange-200' : 'bg-gray-100 border-gray-300'}`}>
+                      {valA || '?'}
+                    </button>
+                  </div>
+                </React.Fragment>
               )}
               {status === 'wrong' && (
                 <div className="mt-4 p-3 bg-red-50 border-4 border-red-300 rounded-2xl w-full max-w-md animate-in zoom-in text-center shadow-sm">
