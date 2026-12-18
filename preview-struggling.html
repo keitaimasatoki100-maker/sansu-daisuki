@@ -52,7 +52,7 @@
   <div id="root"><div id="sansu-loading" style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;font-family:sans-serif;background:#fffbeb;"><div style="font-size:22px;font-weight:bold;color:#b45309;">算数パワーアップ！</div><div style="font-size:16px;color:#6b7280;margin-top:10px;">読み込み中です。少し待ってね…</div></div></div>
 
   <script type="text/babel" data-presets="env,react">
-    const { useState, useEffect, useCallback, useRef, forwardRef, useImperativeHandle } = React;
+    const { useState, useEffect, useLayoutEffect, useCallback, useRef, forwardRef, useImperativeHandle } = React;
 
     const Star = ({ className }) => (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>);
     const ArrowLeft = ({ className }) => (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>);
@@ -4691,6 +4691,14 @@
       const busyRef = useRef(false);
       const timeoutRef = useRef(null);
       const flashRef = useRef(null);
+      // 矢印（丸がそろったあと「10になる流れ」を見せる）用の参照と描画データ
+      const wrapRef = useRef(null);
+      const aRef = useRef(null);
+      const cherryLRef = useRef(null);
+      const cherryRRef = useRef(null);
+      const tenRef = useRef(null);
+      const oRef = useRef(null);
+      const [arrowData, setArrowData] = useState(null);
 
       const problem = queue[index];
       const answer = problem ? problem.a + problem.b : 0;
@@ -4843,6 +4851,56 @@
         return () => window.removeEventListener('keydown', onKey);
       }, [handleInput, handleDelete]);
 
+      // 丸が2つそろったら、矢印の位置を実測して描く（前の数と左の丸→「10」、右の丸→「○」）
+      const computeArrows = useCallback(() => {
+        if (!doneL || !doneR) { setArrowData(null); return; }
+        const wrap = wrapRef.current;
+        if (!wrap || !aRef.current || !cherryLRef.current || !cherryRRef.current || !tenRef.current || !oRef.current) return;
+        const wr = wrap.getBoundingClientRect();
+        const rel = (el) => {
+          const r = el.getBoundingClientRect();
+          return {
+            cx: r.left - wr.left + r.width / 2,
+            top: r.top - wr.top,
+            bottom: r.top - wr.top + r.height,
+            left: r.left - wr.left,
+            right: r.left - wr.left + r.width
+          };
+        };
+        const A = rel(aRef.current), L = rel(cherryLRef.current), R = rel(cherryRRef.current), T = rel(tenRef.current), O = rel(oRef.current);
+        const curve = (x1, y1, x2, y2) => {
+          const dy = Math.max(16, (y2 - y1) * 0.45);
+          return `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${(y1 + dy).toFixed(1)}, ${x2.toFixed(1)} ${(y2 - dy).toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+        };
+        const tenW = T.right - T.left;
+        setArrowData({
+          w: wr.width, h: wr.height,
+          paths: [
+            { d: curve(A.cx, A.bottom + 2, T.left + tenW * 0.28, T.top - 8), color: '#2563eb' },
+            { d: curve(L.cx, L.bottom + 4, T.left + tenW * 0.78, T.top - 8), color: '#2563eb' },
+            { d: curve(R.cx, R.bottom + 4, O.cx, O.top - 8), color: '#ea580c' }
+          ]
+        });
+      }, [doneL, doneR]);
+
+      useLayoutEffect(() => { computeArrows(); }, [computeArrows, status, valA, index, phase]);
+      useEffect(() => {
+        const onResize = () => computeArrows();
+        window.addEventListener('resize', onResize);
+        return () => window.removeEventListener('resize', onResize);
+      }, [computeArrows]);
+      // スタイル適用のタイミングで要素の大きさ・位置が変わることがあるため、変わるたびに矢印を測り直す
+      useEffect(() => {
+        if (!doneL || !doneR) return;
+        const els = [wrapRef.current, aRef.current, cherryLRef.current, cherryRRef.current, tenRef.current, oRef.current].filter(Boolean);
+        if (!els.length) return;
+        const ro = new ResizeObserver(() => computeArrows());
+        els.forEach(el => ro.observe(el));
+        const raf = requestAnimationFrame(() => computeArrows());
+        const t = setTimeout(() => computeArrows(), 350);
+        return () => { ro.disconnect(); cancelAnimationFrame(raf); clearTimeout(t); };
+      }, [doneL, doneR, computeArrows]);
+
       if (phase === 'intro') {
         return (
           <div className={`flex flex-col items-center justify-center min-h-screen ${theme.bg} p-4 sm:p-6 animate-in fade-in duration-500`}>
@@ -4933,7 +4991,7 @@
                 <div className="h-full bg-green-400 transition-all duration-300" style={{ width: `${(results.length / TOTAL) * 100}%` }}></div>
               </div>
             </div>
-            <div className="relative flex flex-col items-center mt-6 w-full max-w-md">
+            <div ref={wrapRef} className="relative flex flex-col items-center mt-6 w-full max-w-md">
               {status === 'correct' && (
                 <div className="absolute -top-6 left-1/2 -translate-x-1/2 z-30 animate-in zoom-in duration-200 pointer-events-none">
                   <Circle className="w-28 h-28 md:w-36 md:h-36 text-green-500/80 inline-block" strokeWidth={3} />
@@ -4944,11 +5002,26 @@
                   <X className="w-28 h-28 md:w-36 md:h-36 text-red-500/80 inline-block" strokeWidth={3} />
                 </div>
               )}
+              {arrowData && (
+                <svg className="absolute inset-0 z-20 pointer-events-none animate-in fade-in duration-500" width={arrowData.w} height={arrowData.h} viewBox={`0 0 ${arrowData.w} ${arrowData.h}`} aria-hidden="true">
+                  <defs>
+                    <marker id="skbArrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2563eb" />
+                    </marker>
+                    <marker id="skbArrowOrange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                      <path d="M 0 0 L 10 5 L 0 10 z" fill="#ea580c" />
+                    </marker>
+                  </defs>
+                  {arrowData.paths.map((p, i) => (
+                    <path key={i} d={p.d} fill="none" stroke={p.color} strokeWidth="5" strokeLinecap="round" opacity="0.85" markerEnd={p.color === '#ea580c' ? 'url(#skbArrowOrange)' : 'url(#skbArrowBlue)'} />
+                  ))}
+                </svg>
+              )}
               {problem && (
                 <React.Fragment>
                   {/* 問題と、後ろの数の下のさくらんぼ */}
                   <div className="flex items-start justify-center">
-                    <span className="text-6xl md:text-7xl font-extrabold tracking-wider whitespace-nowrap">{problem.a} +&nbsp;</span>
+                    <span className="text-6xl md:text-7xl font-extrabold tracking-wider whitespace-nowrap"><span ref={aRef} className={doneL && doneR ? 'text-blue-600' : ''}>{problem.a}</span> +&nbsp;</span>
                     <div className="flex flex-col items-center">
                       <span className="text-6xl md:text-7xl font-extrabold">{problem.b}</span>
                       <svg width="190" height="44" viewBox="0 0 190 44" className="mt-1" aria-hidden="true">
@@ -4956,16 +5029,17 @@
                         <path d="M95 4 L38 42 M95 4 L152 42" stroke="#65a30d" strokeWidth="6" strokeLinecap="round" fill="none" />
                       </svg>
                       <div className="flex justify-between w-[190px] -mt-1">
-                        {cherry('L', valL, doneL)}
-                        {cherry('R', valR, doneR)}
+                        <span ref={cherryLRef} className="inline-flex">{cherry('L', valL, doneL)}</span>
+                        <span ref={cherryRRef} className="inline-flex">{cherry('R', valR, doneR)}</span>
                       </div>
                     </div>
                   </div>
-                  {/* 10 + ○ = □（さくらんぼの丸が2つとも そろってから表示） */}
+                  {/* 10 + ○ = □（さくらんぼの丸が2つとも そろってから表示。矢印と色で「10になる流れ」を見せる） */}
                   {doneL && doneR && (
-                  <div className="mt-7 flex items-center justify-center gap-2 sm:gap-3">
-                    <span className="text-5xl md:text-6xl font-bold whitespace-nowrap">10 +</span>
-                    <span className={`text-5xl md:text-6xl font-extrabold ${doneR ? 'text-gray-800' : 'text-gray-300'}`}>{doneR ? needR : '？'}</span>
+                  <div className="mt-14 flex items-center justify-center gap-2 sm:gap-3">
+                    <span ref={tenRef} className="text-5xl md:text-6xl font-extrabold text-blue-600 whitespace-nowrap">10</span>
+                    <span className="text-5xl md:text-6xl font-bold whitespace-nowrap">+</span>
+                    <span ref={oRef} className="text-5xl md:text-6xl font-extrabold text-orange-600">{needR}</span>
                     <span className="text-5xl md:text-6xl font-bold">=</span>
                     <button type="button" aria-label="答え"
                       onClick={() => { if (doneL && doneR && status === 'idle' && !busyRef.current) setField('A'); }}
