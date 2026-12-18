@@ -3128,11 +3128,11 @@
                   <span className="text-base font-extrabold text-red-800">🌱 計算が にがてな子のための れんしゅう</span>
                   <button onClick={() => setView('sakuranbo')} className="relative bg-gradient-to-r from-red-400 to-rose-400 hover:from-red-500 hover:to-rose-500 text-white py-4 px-4 rounded-2xl shadow-[0_6px_0_#b91c1c] active:shadow-[0_0px_0_#b91c1c] active:translate-y-[6px] transition-all">
                     <span className="text-xl md:text-2xl font-extrabold block">🍒 さくらんぼ計算</span>
-                    <span className="text-xs md:text-sm font-bold text-red-100">答えが 10以上になる たし算を、「10を 作る」手順で 1ステップずつ</span>
+                    <span className="text-xs md:text-sm font-bold text-red-100">答えが 10以上になる たし算の れんしゅう</span>
                   </button>
                   <button onClick={() => setView('tenmade')} className="relative bg-gradient-to-r from-orange-400 to-amber-400 hover:from-orange-500 hover:to-amber-500 text-white py-4 px-4 rounded-2xl shadow-[0_6px_0_#c2410c] active:shadow-[0_0px_0_#c2410c] active:translate-y-[6px] transition-all">
                     <span className="text-xl md:text-2xl font-extrabold block">🔟 10のまとまりクイズ</span>
-                    <span className="text-xs md:text-sm font-bold text-orange-100">「あといくつで 10？」だけを すばやく。たし算の 土台づくり</span>
+                    <span className="text-xs md:text-sm font-bold text-orange-100">3 と 〇 で 10 の れんしゅう</span>
                   </button>
                 </div>
               )}
@@ -4662,40 +4662,252 @@
     };
 
     // ===== ① さくらんぼ計算（たし算）=====
-    const sakuranboConfig = {
-      themeType: 'add',
-      title: '🍒 さくらんぼ計算',
-      runKey: 'sakuranbo',
-      pointsMode: 'sakuranbo',
-      makeProblem: () => {
+    // 式と答えの入力だけのシンプルな形。手順の説明文や段階式の図は入れない。
+    // 式の下に小さな10の枠（●）を置くが、見なくても解ける。
+    // ポイント・記録は従来どおり（runKey / pointsMode ともに 'sakuranbo'）。
+    const SakuranboView = ({ setView }) => {
+      const theme = getTheme('add');
+      const TOTAL = 10;
+      const TITLE = '🍒 さくらんぼ計算';
+      const [phase, setPhase] = useState('intro'); // intro | countdown | playing | result
+      const [countdown, setCountdown] = useState(3);
+      const [queue, setQueue] = useState([]);
+      const [index, setIndex] = useState(0);
+      const [input, setInput] = useState('');
+      const [status, setStatus] = useState('idle'); // idle | correct | wrong
+      const [results, setResults] = useState([]);
+      const [finalTime, setFinalTime] = useState(0);
+      const [speedCmp, setSpeedCmp] = useState(null);
+      const startRef = useRef(null);
+      const problemStartRef = useRef(null);
+      const problemWrongRef = useRef(false);
+      const earnedRef = useRef(0);
+      const judgedRef = useRef(false);
+      const timeoutRef = useRef(null);
+      const inputRef = useRef('');
+      const updateInput = (v) => { inputRef.current = v; setInput(v); };
+
+      const problem = queue[index];
+      const answer = problem ? problem.a + problem.b : 0;
+      const score = results.filter(r => r.correct).length;
+
+      const makeProblem = () => {
         let a = 2, b = 2;
         do { a = rInt(2, 9); b = rInt(2, 9); } while (a + b < 11);
         return { a, b, n1: a, op: '+', n2: b, key: `${a}+${b}` };
-      },
-      equationOf: (p) => `${p.a} + ${p.b} = ？`,
-      stepsOf: (p) => {
-        const need = 10 - p.a;
-        const rest = p.b - need;
-        return [
-          { prompt: `${p.a} と あといくつで 10に なる？`, expected: need, figure: <TenFrame filled={p.a} empty={need} filledColor="bg-red-400 border-red-500" /> },
-          { prompt: `${p.b} を ${need} と いくつに わける？`, expected: rest, figure: <SplitDots total={p.b} splitAt={need} /> },
-          { prompt: `10 と ${rest} を たすと？`, expected: p.a + p.b, figure: (<div className="flex items-end justify-center gap-3 flex-wrap"><TenFrame filled={10} empty={0} filledColor="bg-red-400 border-red-500" /><DotRow count={rest} color="bg-sky-400 border-sky-500" /></div>) }
-        ];
-      },
-      intro: (
-        <React.Fragment>
-          <p className="mb-3">答えが 10より 大きくなる たし算を、「10を 作る」やり方で ゆっくり といていくよ。</p>
-          <p className="mb-3">たとえば <span className="font-extrabold text-red-600">8 + 5</span> は…</p>
-          <ol className="list-none flex flex-col gap-2 font-bold text-gray-700">
-            <li>① 8 と あと<span className="text-red-600 font-extrabold">2</span>で 10</li>
-            <li>② 5 を <span className="text-red-600 font-extrabold">2</span> と <span className="text-sky-600 font-extrabold">3</span> に わける</li>
-            <li>③ 10 と 3 を たして <span className="font-extrabold">13</span></li>
-          </ol>
-          <p className="mt-3">1ステップずつ すすむから、あせらなくて 大丈夫！</p>
-        </React.Fragment>
-      )
+      };
+
+      const startRun = useCallback(() => {
+        if (timeoutRef.current) clearTimeout(timeoutRef.current);
+        const probs = [];
+        let prevKey = null;
+        for (let i = 0; i < TOTAL; i++) {
+          let p = makeProblem();
+          let guard = 0;
+          while (p.key === prevKey && guard++ < 20) p = makeProblem();
+          probs.push(p);
+          prevKey = p.key;
+        }
+        judgedRef.current = false;
+        problemWrongRef.current = false;
+        earnedRef.current = 0;
+        setQueue(probs);
+        setIndex(0);
+        updateInput('');
+        setStatus('idle');
+        setResults([]);
+        setFinalTime(0);
+        setSpeedCmp(null);
+        setCountdown(3);
+        setPhase('countdown');
+        let c = 3;
+        const timer = setInterval(() => {
+          c -= 1;
+          if (c <= 0) {
+            clearInterval(timer);
+            const t = Date.now();
+            startRef.current = t;
+            problemStartRef.current = t;
+            setCountdown(null);
+            setPhase('playing');
+          } else {
+            setCountdown(c);
+          }
+        }, 1000);
+      }, []);
+
+      useEffect(() => () => { if (timeoutRef.current) clearTimeout(timeoutRef.current); }, []);
+
+      const finishRun = useCallback((finalResults) => {
+        const totalSec = startRef.current ? Math.max(1, Math.round((Date.now() - startRef.current) / 1000)) : 0;
+        setFinalTime(totalSec);
+        setSpeedCmp(compareAndSaveRun('sakuranbo', finalResults, totalSec));
+        setPhase('result');
+      }, []);
+
+      const judge = useCallback((nextInput) => {
+        if (phase !== 'playing' || status !== 'idle' || !problem || judgedRef.current) return;
+        const verdict = judgeKukuInput(answer, nextInput);
+        updateInput(nextInput);
+        if (verdict === 'continue') return;
+        judgedRef.current = true;
+        const correct = verdict === 'correct';
+        if (correct) {
+          playCorrectSound();
+          setStatus('correct');
+        } else {
+          problemWrongRef.current = true;
+          setStatus('wrong');
+        }
+        timeoutRef.current = setTimeout(() => {
+          judgedRef.current = false;
+          updateInput('');
+          setStatus('idle');
+          const ms = problemStartRef.current ? Date.now() - problemStartRef.current : 0;
+          const rec = { key: problem.key, ms, correct: !problemWrongRef.current };
+          const finalResults = [...results, rec];
+          setResults(finalResults);
+          if (rec.correct) {
+            addPoints('add', 1, 'sakuranbo', TOTAL, 1);
+            earnedRef.current += 1;
+          } else {
+            saveMistake('add', { n1: problem.n1, op: problem.op, n2: problem.n2 });
+          }
+          if (index + 1 >= queue.length) {
+            finishRun(finalResults);
+          } else {
+            problemWrongRef.current = false;
+            problemStartRef.current = Date.now();
+            setIndex(index + 1);
+          }
+        }, correct ? 650 : 1400);
+      }, [phase, status, problem, answer, results, index, queue.length, finishRun]);
+
+      const handleInput = useCallback((digit) => {
+        if (phase !== 'playing' || status !== 'idle' || judgedRef.current) return;
+        judge(inputRef.current + digit);
+      }, [phase, status, judge]);
+
+      const handleDelete = useCallback(() => {
+        if (phase !== 'playing' || status !== 'idle' || judgedRef.current) return;
+        updateInput(inputRef.current.slice(0, -1));
+      }, [phase, status]);
+
+      useEffect(() => {
+        const onKey = (e) => {
+          if (e.key >= '0' && e.key <= '9') handleInput(e.key);
+          else if (e.key === 'Backspace') handleDelete();
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+      }, [handleInput, handleDelete]);
+
+      if (phase === 'intro') {
+        return (
+          <div className={`flex flex-col items-center justify-center min-h-screen ${theme.bg} p-4 sm:p-6 animate-in fade-in duration-500`}>
+            <div className={`bg-white p-6 sm:p-8 rounded-3xl shadow-xl w-full max-w-lg text-center border-4 ${theme.border}`}>
+              <h2 className={`text-3xl sm:text-4xl font-extrabold ${theme.text} mb-6`}>{TITLE}</h2>
+              <div className="flex flex-col gap-4">
+                <button onClick={startRun} className={`relative ${theme.btn} text-white text-xl font-bold py-4 rounded-2xl`}>スタート（10問）</button>
+                <button onClick={() => setView('level')} className="bg-gray-200 text-gray-700 text-lg font-bold py-4 rounded-2xl shadow-[0_6px_0_#9ca3af] active:translate-y-[6px]">もどる</button>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      if (phase === 'result') {
+        return (
+          <div className={`flex flex-col items-center justify-center min-h-screen ${theme.bg} p-6 animate-in fade-in duration-500`}>
+            <div className={`bg-white p-8 rounded-3xl shadow-xl w-full max-w-lg text-center border-4 ${theme.border}`}>
+              <Award className={`w-20 h-20 ${theme.text} mx-auto mb-4`} />
+              <h2 className={`text-3xl font-extrabold ${theme.text} mb-2`}>{TITLE}</h2>
+              <div className="bg-gray-50 rounded-2xl p-6 mb-6">
+                <p className="text-2xl font-bold mb-2">{score === TOTAL ? `${TOTAL}問 ぜんぶ正解！🎉` : `${TOTAL}問中 ${score}問 正解！`}</p>
+                <p className="text-3xl font-extrabold text-gray-700">{fmtSecJa(finalTime)}</p>
+              </div>
+              <SpeedCmpBanner cmp={speedCmp} />
+              {earnedRef.current > 0 && (
+                <div className="flex justify-center mb-6">
+                  <div className="bg-yellow-100 border-2 border-yellow-300 text-yellow-700 px-6 py-2 rounded-full font-bold text-lg md:text-xl flex items-center gap-2 shadow-sm">
+                    <Star className="w-6 h-6 fill-yellow-500 text-yellow-500 inline-block" />
+                    {earnedRef.current} pt ゲット！
+                  </div>
+                </div>
+              )}
+              <div className="flex flex-col gap-4">
+                <button onClick={startRun} className={`relative ${theme.btn} text-white text-xl font-bold py-4 rounded-2xl`}>もう1回やる</button>
+                <button onClick={() => setView('level')} className="bg-gray-200 text-gray-700 text-lg font-bold py-4 rounded-2xl shadow-[0_6px_0_#9ca3af] active:translate-y-[6px]">もどる</button>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      return (
+        <div className={`flex flex-col min-h-screen ${theme.bg} font-sans`}>
+          <div className="flex flex-wrap justify-between items-center p-2 sm:p-4 bg-white shadow-sm sticky top-0 z-[100] shrink-0">
+            <button onClick={() => setView('level')} className="flex items-center gap-2 text-gray-500 hover:text-gray-800 font-bold px-2 sm:px-4 py-2 rounded-lg hover:bg-gray-100 transition-colors shrink-0">
+              <ArrowLeft className="w-5 h-5 inline-block" /> <span>もどる</span>
+            </button>
+            <div className="text-xs sm:text-base md:text-xl font-extrabold text-gray-800 leading-tight text-center order-3 w-full mt-1 sm:order-none sm:w-auto sm:mt-0">{TITLE}</div>
+            <div className="flex items-center gap-1 font-bold text-yellow-500 text-xl bg-yellow-50 px-3 py-1 rounded-full shrink-0">
+              <Star className="w-6 h-6 fill-current inline-block" /> {score}/{TOTAL}
+            </div>
+          </div>
+          <div className="flex-1 relative flex flex-col items-center w-full bg-white sm:rounded-t-3xl shadow-lg p-4">
+            {phase === 'countdown' && (
+              <div className="fixed inset-0 bg-white/80 backdrop-blur-sm z-[60] flex flex-col items-center justify-center">
+                <div key={countdown} className="text-8xl sm:text-9xl md:text-[200px] font-extrabold text-orange-500 animate-in zoom-in duration-300">
+                  {countdown === 3 ? '３' : countdown === 2 ? '２' : '１'}
+                </div>
+                <div className="text-xl sm:text-2xl md:text-3xl mt-4 sm:mt-8 font-bold text-gray-600 animate-pulse">じゅんびは いいかな？</div>
+              </div>
+            )}
+            <div className="w-full max-w-md">
+              <div className="flex justify-between items-center mt-2 mb-1">
+                <span className={`font-extrabold ${theme.text}`}>{Math.min(index + 1, TOTAL)} / {TOTAL}問目</span>
+              </div>
+              <div className="w-full h-4 bg-gray-100 rounded-full overflow-hidden border border-gray-200">
+                <div className="h-full bg-green-400 transition-all duration-300" style={{ width: `${(results.length / TOTAL) * 100}%` }}></div>
+              </div>
+            </div>
+            <div className="relative flex flex-col items-center mt-8 w-full max-w-md">
+              {status === 'correct' && (
+                <div className="absolute -top-6 left-1/2 -translate-x-1/2 z-30 animate-in zoom-in duration-200 pointer-events-none">
+                  <Circle className="w-28 h-28 md:w-36 md:h-36 text-green-500/80 inline-block" strokeWidth={3} />
+                </div>
+              )}
+              {status === 'wrong' && (
+                <div className="absolute -top-6 left-1/2 -translate-x-1/2 z-30 animate-in zoom-in duration-200 pointer-events-none">
+                  <X className="w-28 h-28 md:w-36 md:h-36 text-red-500/80 inline-block" strokeWidth={3} />
+                </div>
+              )}
+              <div className="flex items-center justify-center gap-2 sm:gap-3 flex-wrap">
+                <span className="text-5xl md:text-6xl font-bold tracking-widest whitespace-nowrap">{problem ? `${problem.a} + ${problem.b} =` : ''}</span>
+                <div className={`w-24 h-24 rounded-2xl flex items-center justify-center text-5xl font-bold border-4 ${status === 'wrong' ? 'bg-red-50 border-red-400 text-red-500' : status === 'correct' ? 'bg-green-50 border-green-400 text-green-600' : 'bg-gray-100 border-orange-400'}`}>
+                  {input || '?'}
+                </div>
+              </div>
+              {problem && (
+                <div className="mt-5 origin-top scale-[0.65] -mb-8 opacity-90">
+                  <TenFrame filled={problem.a} empty={10 - problem.a} filledColor="bg-red-400 border-red-500" />
+                </div>
+              )}
+              {status === 'wrong' && (
+                <div className="mt-4 p-3 bg-red-50 border-4 border-red-300 rounded-2xl w-full max-w-md animate-in zoom-in text-center shadow-sm">
+                  <span className="text-sm md:text-base font-bold text-red-800 block">せいかいは コレだよ！</span>
+                  <span className="text-3xl md:text-4xl font-extrabold text-red-600">{answer}</span>
+                </div>
+              )}
+            </div>
+            <div className="mt-6 pb-8">
+              <StepNumPad onDigit={handleInput} onDelete={handleDelete} disabled={phase !== 'playing' || status !== 'idle'} />
+            </div>
+          </div>
+        </div>
+      );
     };
-    const SakuranboView = ({ setView }) => <StepDrillView setView={setView} config={sakuranboConfig} />;
 
     // ===== ③ ひき算ステップ（繰り下がり）=====
     const subStepsConfig = {
@@ -4857,16 +5069,13 @@
         return (
           <div className={`flex flex-col items-center justify-center min-h-screen ${theme.bg} p-4 sm:p-6 animate-in fade-in duration-500`}>
             <div className={`bg-white p-6 sm:p-8 rounded-3xl shadow-xl w-full max-w-lg text-center border-4 ${theme.border}`}>
-              <h2 className={`text-3xl sm:text-4xl font-extrabold ${theme.text} mb-3`}>🔟 10のまとまりクイズ</h2>
-              <p className="text-base sm:text-lg font-bold text-gray-600 mb-6">「7 と あといくつで 10？」に すばやく こたえる れんしゅうだよ。たし算が 速くなる 土台に なるよ。</p>
+              <h2 className={`text-3xl sm:text-4xl font-extrabold ${theme.text} mb-6`}>🔟 10のまとまりクイズ</h2>
               <div className="flex flex-col gap-4">
                 <button onClick={() => startRun('time60')} className="relative bg-red-400 hover:bg-red-500 shadow-[0_6px_0_#b91c1c] text-white py-4 px-4 rounded-2xl transition-all active:translate-y-[6px]">
                   <span className="text-xl md:text-2xl font-extrabold block">1分間 チャレンジ</span>
-                  <span className="text-sm font-bold text-red-100">1分で 何問 できるかな？</span>
                 </button>
                 <button onClick={() => startRun('count20')} className="relative bg-orange-400 hover:bg-orange-500 shadow-[0_6px_0_#c2410c] text-white py-4 px-4 rounded-2xl transition-all active:translate-y-[6px]">
                   <span className="text-xl md:text-2xl font-extrabold block">20問 コース</span>
-                  <span className="text-sm font-bold text-orange-100">20問を 何秒で できるかな？</span>
                 </button>
                 <button onClick={() => setView('level')} className="bg-gray-200 text-gray-700 text-lg font-bold py-4 rounded-2xl shadow-[0_6px_0_#9ca3af] active:translate-y-[6px]">もどる</button>
               </div>
@@ -4938,14 +5147,10 @@
                   <X className="w-28 h-28 md:w-36 md:h-36 text-red-500/80 inline-block" strokeWidth={3} />
                 </div>
               )}
-              <TenFrame filled={n} empty={10 - n} filledColor="bg-red-400 border-red-500" />
-              <p className="mt-6 text-3xl md:text-4xl font-extrabold text-gray-800 text-center">{n} と あといくつで 10？</p>
-              {status === 'wrong' && (
-                <div className="mt-4 p-3 bg-red-50 border-4 border-red-300 rounded-2xl w-full max-w-md animate-in zoom-in text-center shadow-sm">
-                  <span className="text-sm md:text-base font-bold text-red-800 block">せいかいは コレだよ！</span>
-                  <span className="text-3xl md:text-4xl font-extrabold text-red-600">{10 - n}</span>
-                </div>
-              )}
+              <p className="mt-2 text-5xl md:text-6xl font-extrabold text-gray-800 text-center tracking-widest">{n} と <span className={status === 'correct' ? 'text-green-600' : status === 'wrong' ? 'text-red-500' : 'text-orange-500'}>{status === 'idle' ? '〇' : 10 - n}</span> で 10</p>
+              <div className="mt-4 origin-top scale-[0.65] -mb-8 opacity-90">
+                <TenFrame filled={n} empty={10 - n} filledColor="bg-red-400 border-red-500" />
+              </div>
               {mode === 'count20' && <p className="mt-4 font-extrabold text-red-600">{Math.min(results.length + 1, TOTAL_COUNT)} / {TOTAL_COUNT}問目</p>}
             </div>
             <div className="mt-8 pb-8 w-full max-w-md grid grid-cols-3 gap-2 sm:gap-3 px-1">
