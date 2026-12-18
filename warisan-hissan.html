@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>わり算の筆算アニメーション｜96÷4・84÷3</title>
+<style>
+:root{
+  --bg:#eaf4ff; --card:#ffffff; --ink:#1e2a3a; --muted:#5b6b82;
+  --blue:#2563eb; --orange:#ea580c; --green:#16a34a; --pink:#db2777; --yellow:#facc15;
+  --line:#1e2a3a; --soft:#dbeafe; --btn:#2563eb;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#0f1e33; --card:#1b2f4a; --ink:#f1f5f9; --muted:#cbd5e1; --line:#f1f5f9; --soft:#243a5a; --btn:#3b82f6; }
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic UI","Yu Gothic",system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5}
+.wrap{max-width:980px;margin:0 auto;padding:18px 16px 190px}
+header{text-align:center;padding:8px 0 4px}
+h1{font-size:clamp(28px,6vw,44px);margin:0;font-weight:800;letter-spacing:.02em}
+h1 .p{color:var(--blue)} h1 .o{color:var(--orange)}
+.sub{font-size:clamp(16px,3.5vw,20px);color:var(--muted);font-weight:700;margin:6px 0 0}
+.problem{display:inline-flex;gap:10px;align-items:center;background:var(--card);border:3px solid var(--yellow);border-radius:999px;padding:8px 20px;margin-top:14px;font-size:clamp(24px,5vw,34px);font-weight:800;box-shadow:0 6px 0 rgba(0,0,0,.08)}
+.problem b{color:var(--blue)}
+/* cycle */
+.cycle{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:18px 0}
+.cyc{padding:10px 14px;border-radius:999px;background:var(--card);font-weight:800;font-size:18px;border:3px solid transparent;opacity:.55;transition:.3s;display:flex;align-items:center;gap:6px}
+.cyc .num{width:28px;height:28px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font-size:15px}
+.cyc.on{opacity:1;transform:scale(1.07);box-shadow:0 6px 16px rgba(0,0,0,.15)}
+.cyc.on[data-k="tateru"]{border-color:var(--blue);color:var(--blue)} .cyc.on[data-k="kakeru"]{border-color:var(--orange);color:var(--orange)}
+.cyc.on[data-k="hiku"]{border-color:var(--green);color:var(--green)} .cyc.on[data-k="orosu"]{border-color:var(--pink);color:var(--pink)}
+.arrow{align-self:center;font-weight:800;color:var(--muted)}
+/* stage */
+.stage{background:var(--card);border-radius:24px;padding:22px 16px 26px;box-shadow:0 10px 30px rgba(0,0,0,.10)}
+@media(min-width:760px){.stage{padding:28px}}
+/* step head : badge + formula, above the hissan */
+.stephead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;margin-bottom:10px}
+.badge{padding:8px 18px;border-radius:999px;color:#fff;font-weight:800;font-size:20px;background:#64748b}
+.badge.tateru{background:var(--blue)} .badge.kakeru{background:var(--orange)} .badge.hiku{background:var(--green)} .badge.orosu{background:var(--pink)} .badge.done{background:#7c3aed}
+.formula{background:var(--soft);border-radius:999px;padding:8px 20px;font-size:22px;font-weight:800;text-align:center}
+/* board : hissan + arrow callouts on the numbers themselves */
+.board{position:relative;max-width:780px;margin:0 auto}
+.hissan{font-variant-numeric:tabular-nums;font-weight:800;line-height:1;display:flex;justify-content:center}
+.grid{display:grid;grid-template-columns:72px 26px 64px 64px;grid-template-rows:62px 10px 62px 62px 10px 62px 62px 10px 62px;align-items:center;justify-items:center;font-size:52px}
+.cell{width:100%;height:100%;display:grid;place-items:center;position:relative}
+.divisor{color:var(--ink)} .bracket{font-size:44px}
+.q{color:var(--blue)}
+.hidden{opacity:0;transform:scale(.4)}
+.show{opacity:1;transform:scale(1)}
+.pop{animation:pop .55s cubic-bezier(.2,2.2,.4,1) both}
+@keyframes pop{0%{opacity:0;transform:scale(.2) translateY(-14px)}100%{opacity:1;transform:scale(1) translateY(0)}}
+.slideDown{animation:slideDown .7s ease both}
+@keyframes slideDown{0%{opacity:0;transform:translateY(-58px)}60%{opacity:1}100%{opacity:1;transform:translateY(0)}}
+.hl{background:#fef08a;border-radius:14px;box-shadow:0 0 0 6px #fef08a;color:#111}
+@media(prefers-color-scheme:dark){.hl{background:#854d0e;box-shadow:0 0 0 6px #854d0e;color:#fff}}
+.lineTop{border-top:5px solid var(--line);width:100%}
+.lineMid{border-top:4px solid var(--line);width:100%}
+/* arrows + callouts */
+#arrows,#arrows2{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4;overflow:visible}
+.arrowpath{fill:none;stroke-width:4.5;stroke-linecap:round;animation:drawin .5s ease both}
+@keyframes drawin{from{opacity:0}to{opacity:1}}
+.callout{position:absolute;z-index:5;color:#fff;font-weight:800;font-size:17px;line-height:1.4;padding:10px 14px;border-radius:16px;max-width:215px;background:#64748b;box-shadow:0 8px 18px rgba(0,0,0,.22);animation:callpop .5s cubic-bezier(.2,2.2,.4,1) both}
+.callout small{display:block;font-size:14.5px;font-weight:700;opacity:.92;margin-top:4px;line-height:1.35}
+.callout.tateru{background:var(--blue)} .callout.kakeru{background:var(--orange)} .callout.hiku{background:var(--green)} .callout.orosu{background:var(--pink)} .callout.done{background:#7c3aed}
+@keyframes callpop{0%{opacity:0;transform:scale(.5)}100%{opacity:1;transform:scale(1)}}
+.pos-tl{top:4px;left:4px;transform-origin:left center}
+.pos-tr{top:4px;right:4px;transform-origin:right center}
+.pos-ml{top:36%;left:4px;transform-origin:left center}
+.pos-mr{top:36%;right:4px;transform-origin:right center}
+.pos-bl{bottom:4px;left:4px;transform-origin:left center}
+.pos-br{bottom:4px;right:4px;transform-origin:right center}
+@media(max-width:600px){
+  .grid{grid-template-columns:50px 18px 46px 46px;grid-template-rows:44px 8px 44px 44px 8px 44px 44px 8px 44px;font-size:36px}
+  .bracket{font-size:30px}
+  .callout{font-size:13.5px;max-width:112px;padding:8px 9px;border-radius:12px}
+  .callout small{font-size:11.5px}
+  .pos-tl,.pos-tr{max-width:128px}
+  .badge{font-size:17px}
+  .formula{font-size:18px}
+}
+/* controls */
+.controls{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:20px}
+/* fixed control bar : always reachable without scrolling */
+.controlbar{position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--card);border-top:3px solid var(--soft);box-shadow:0 -6px 20px rgba(0,0,0,.14);padding:10px 12px;padding-bottom:max(env(safe-area-inset-bottom, 0px), 10px)}
+.cb-inner{max-width:980px;margin:0 auto;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;justify-content:center}
+.cb-label{font-weight:800;font-size:16px;background:var(--soft);border-radius:999px;padding:7px 14px;white-space:nowrap}
+.cb-btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.controlbar button{min-height:52px;padding:10px 18px;font-size:18px}
+.controlbar .btn-main{font-size:20px;padding:10px 24px}
+button{font-family:inherit;font-weight:800;border:none;cursor:pointer;border-radius:999px;min-height:56px;padding:12px 22px;font-size:19px}
+.btn-main{background:var(--btn);color:#fff;box-shadow:0 6px 0 #1e40af;font-size:22px;padding:12px 30px}
+.btn-main:active{transform:translateY(4px);box-shadow:0 2px 0 #1e40af}
+.btn-sub{background:var(--card);color:var(--ink);border:3px solid #cbd5e1}
+.btn-auto{background:var(--yellow);color:#422006}
+button:disabled{opacity:.45;cursor:not-allowed}
+.dots{display:flex;gap:7px;justify-content:center;margin-top:18px;flex-wrap:wrap}
+.dot{width:14px;height:14px;border-radius:50%;background:#cbd5e1;border:none;min-height:14px;padding:0;cursor:pointer}
+.dot.on{background:var(--blue);transform:scale(1.35)} .dot.done{background:#93c5fd}
+.progress{height:12px;background:#e2e8f0;border-radius:999px;overflow:hidden;margin-top:14px}
+.bar{height:100%;background:linear-gradient(90deg,#38bdf8,#2563eb);width:0%;transition:width .5s}
+.note{margin-top:18px;background:var(--card);border-radius:18px;padding:16px 18px}
+.note h2{margin:0 0 8px;font-size:20px} .note p{margin:0;color:var(--muted);font-weight:700}
+.note ol{margin:8px 0 0;padding-left:22px;font-weight:700} .note li{margin:4px 0}
+.confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden;display:none}
+.confetti i{position:absolute;top:-20px;width:12px;height:18px;animation:fall 1.8s ease-in forwards}
+@keyframes fall{to{transform:translateY(105vh) rotate(720deg);opacity:.9}}
+@media (prefers-reduced-motion: reduce){*{animation-duration:.01ms !important;transition-duration:.01ms !important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1><span class="p">わり算</span>の <span class="o">筆算</span> アニメーション</h1>
+<p class="sub">「たてる → かける → ひく → おろす」を くり返して とくよ</p>
+<div><span class="problem">もんだい　<b>96 ÷ 4</b> ＝ ？</span></div>
+</header>
+
+<div class="cycle" id="cycle">
+  <span class="cyc" data-k="tateru"><span class="num">1</span>たてる</span><span class="arrow">→</span>
+  <span class="cyc" data-k="kakeru"><span class="num">2</span>かける</span><span class="arrow">→</span>
+  <span class="cyc" data-k="hiku"><span class="num">3</span>ひく</span><span class="arrow">→</span>
+  <span class="cyc" data-k="orosu"><span class="num">4</span>おろす</span><span class="arrow">↩</span>
+</div>
+
+<section class="stage" aria-live="polite">
+  <div class="stephead">
+    <span class="badge" id="badge">スタート</span>
+    <span class="formula" id="formula">96 ÷ 4</span>
+  </div>
+  <div class="board" id="board">
+    <svg id="arrows" aria-hidden="true"></svg>
+    <div class="hissan"><div class="grid" id="grid">
+      <!-- quotient row -->
+      <div class="cell"></div><div class="cell"></div>
+      <div class="cell q hidden" id="q2">2</div>
+      <div class="cell q hidden" id="q4">4</div>
+      <!-- line row -->
+      <div class="cell"></div><div class="cell"></div>
+      <div class="cell lineTop" style="grid-column:3/5"></div>
+      <!-- dividend -->
+      <div class="cell divisor">4</div><div class="cell bracket">)</div>
+      <div class="cell" id="d9">9</div><div class="cell" id="d6">6</div>
+      <!-- 8 -->
+      <div class="cell"></div><div class="cell"></div>
+      <div class="cell hidden" id="p8">8</div><div class="cell"></div>
+      <!-- line -->
+      <div class="cell"></div><div class="cell"></div>
+      <div class="cell lineMid hidden" id="l1" style="grid-column:3/5"></div>
+      <!-- 1 6 -->
+      <div class="cell"></div><div class="cell"></div>
+      <div class="cell hidden" id="r1">1</div><div class="cell hidden" id="r6" style="color:var(--pink)">6</div>
+      <!-- 16 product -->
+      <div class="cell"></div><div class="cell"></div>
+      <div class="cell hidden" id="p16a">1</div><div class="cell hidden" id="p16b">6</div>
+      <!-- line -->
+      <div class="cell"></div><div class="cell"></div>
+      <div class="cell lineMid hidden" id="l2" style="grid-column:3/5"></div>
+      <!-- 0 -->
+      <div class="cell"></div><div class="cell"></div>
+      <div class="cell"></div><div class="cell hidden" id="ans0" style="color:var(--green)">0</div>
+    </div></div>
+    <div id="callouts"></div>
+  </div>
+</section>
+
+<div class="progress"><div class="bar" id="bar"></div></div>
+<div class="dots" id="dots"></div>
+
+
+
+<div class="note">
+<h2>まとめ</h2>
+<ol>
+<li>9 ÷ 4 ＝ 2 あまり 1</li>
+<li>6 を おろして 16。16 ÷ 4 ＝ 4</li>
+<li>こたえは <strong>24</strong></li>
+</ol>
+</div>
+
+<div style="text-align:center;margin-top:26px">
+  <button class="btn-auto" id="toProb2" style="font-size:22px">▶ つぎの もんだい（84 ÷ 3）へ</button>
+</div>
+
+<header style="margin-top:48px" id="prob2">
+<h1 style="font-size:clamp(26px,5.5vw,38px)">もんだい<span class="o">２</span></h1>
+<div><span class="problem">もんだい　<b>84 ÷ 3</b> ＝ ？</span></div>
+</header>
+
+<div class="cycle" id="cycle2">
+  <span class="cyc" data-k="tateru"><span class="num">1</span>たてる</span><span class="arrow">→</span>
+  <span class="cyc" data-k="kakeru"><span class="num">2</span>かける</span><span class="arrow">→</span>
+  <span class="cyc" data-k="hiku"><span class="num">3</span>ひく</span><span class="arrow">→</span>
+  <span class="cyc" data-k="orosu"><span class="num">4</span>おろす</span><span class="arrow">↩</span>
+</div>
+
+<section class="stage" aria-live="polite">
+  <div class="stephead">
+    <span class="badge" id="badge2">スタート</span>
+    <span class="formula" id="formula2">84 ÷ 3</span>
+  </div>
+  <div class="board" id="board2">
+    <svg id="arrows2" aria-hidden="true"></svg>
+    <div class="hissan"><div class="grid" id="grid2">
+      <!-- quotient row -->
+      <div class="cell"></div><div class="cell"></div>
+      <div class="cell q hidden" id="bq2">2</div>
+      <div class="cell q hidden" id="bq8">8</div>
+      <!-- line row -->
+      <div class="cell"></div><div class="cell"></div>
+      <div class="cell lineTop" style="grid-column:3/5"></div>
+      <!-- dividend -->
+      <div class="cell divisor">3</div><div class="cell bracket">)</div>
+      <div class="cell" id="bd8">8</div><div class="cell" id="bd4">4</div>
+      <!-- 6 -->
+      <div class="cell"></div><div class="cell"></div>
+      <div class="cell hidden" id="bp6">6</div><div class="cell"></div>
+      <!-- line -->
+      <div class="cell"></div><div class="cell"></div>
+      <div class="cell lineMid hidden" id="bl1" style="grid-column:3/5"></div>
+      <!-- 2 4 -->
+      <div class="cell"></div><div class="cell"></div>
+      <div class="cell hidden" id="br2">2</div><div class="cell hidden" id="br4" style="color:var(--pink)">4</div>
+      <!-- 24 product -->
+      <div class="cell"></div><div class="cell"></div>
+      <div class="cell hidden" id="bp24a">2</div><div class="cell hidden" id="bp24b">4</div>
+      <!-- line -->
+      <div class="cell"></div><div class="cell"></div>
+      <div class="cell lineMid hidden" id="bl2" style="grid-column:3/5"></div>
+      <!-- 0 -->
+      <div class="cell"></div><div class="cell"></div>
+      <div class="cell"></div><div class="cell hidden" id="bans0" style="color:var(--green)">0</div>
+    </div></div>
+    <div id="callouts2"></div>
+  </div>
+</section>
+
+<div class="progress"><div class="bar" id="bar2"></div></div>
+<div class="dots" id="dots2"></div>
+
+
+
+<div class="note">
+<h2>まとめ</h2>
+<ol>
+<li>8 ÷ 3 ＝ 2 あまり 2</li>
+<li>4 を おろして 24。24 ÷ 3 ＝ 8</li>
+<li>こたえは <strong>28</strong></li>
+</ol>
+</div>
+
+<div style="text-align:center;margin-top:26px">
+  <button class="btn-sub" id="toProb1">▲ 1問目（96 ÷ 4）へ もどる</button>
+</div>
+</div>
+
+<div class="controlbar" id="controlbar">
+  <div class="cb-inner">
+    <span class="cb-label" id="barLabel">もんだい1　96 ÷ 4</span>
+    <div class="cb-btns">
+      <button class="btn-sub" id="barPrev">← もどる</button>
+      <button class="btn-main" id="barNext">つぎへ ▶</button>
+      <button class="btn-auto" id="barAuto">▶ じどうで すすむ</button>
+      <button class="btn-sub" id="barReset">はじめから</button>
+    </div>
+  </div>
+</div>
+<div class="confetti" id="confetti"></div>
+
+<script>
+var COLORS={start:'#64748b',tateru:'#2563eb',kakeru:'#ea580c',hiku:'#16a34a',orosu:'#db2777',done:'#7c3aed'};
+var steps=[
+ {k:'start',badge:'スタート',cls:'',formula:'96 ÷ 4 ＝ ？',show:[],hl:['d9'],
+  ann:[{t:'d9',pos:'tl',main:'まず「9」を 見るよ'}]},
+ {k:'tateru',badge:'① たてる',cls:'tateru',formula:'9 ÷ 4 を する',show:[],hl:['d9'],
+  ann:[{t:'d9',pos:'tl',main:'9 ÷ 4 を する'}]},
+ {k:'tateru',badge:'① たてる',cls:'tateru',formula:'9 ÷ 4 ＝ 2 あまり 1',show:['q2'],hl:['d9','q2'],
+  ann:[{t:'q2',pos:'tr',main:'2 を たてる'}]},
+ {k:'kakeru',badge:'② かける',cls:'kakeru',formula:'4 × 2 ＝ 8',show:['q2','p8'],hl:['p8'],
+  ann:[{t:'p8',pos:'ml',main:'4 × 2 ＝ 8'}]},
+ {k:'hiku',badge:'③ ひく',cls:'hiku',formula:'9 − 8 ＝ 1',show:['q2','p8','l1','r1'],hl:['r1'],
+  ann:[{t:'r1',pos:'ml',main:'9 − 8 ＝ 1'}]},
+ {k:'orosu',badge:'④ おろす',cls:'orosu',formula:'1 と 6 で → 16',show:['q2','p8','l1','r1','r6'],hl:['r1','r6'],anim:{r6:'slideDown'},
+  ann:[{t:'r6',pos:'mr',main:'6 を おろして「16」'}]},
+ {k:'tateru',badge:'① たてる（2回目）',cls:'tateru',formula:'16 ÷ 4 を する',show:['q2','p8','l1','r1','r6'],hl:['r1','r6'],
+  ann:[{t:'r6',pos:'mr',main:'16 ÷ 4 を する'}]},
+ {k:'tateru',badge:'① たてる（2回目）',cls:'tateru',formula:'16 ÷ 4 ＝ 4',show:['q2','q4','p8','l1','r1','r6'],hl:['r6','q4'],
+  ann:[{t:'q4',pos:'tr',main:'4 を たてる'}]},
+ {k:'kakeru',badge:'② かける（2回目）',cls:'kakeru',formula:'4 × 4 ＝ 16',show:['q2','q4','p8','l1','r1','r6','p16a','p16b'],hl:['p16a','p16b'],
+  ann:[{t:'p16b',pos:'mr',main:'4 × 4 ＝ 16'}]},
+ {k:'hiku',badge:'③ ひく（2回目）',cls:'hiku',formula:'16 − 16 ＝ 0',show:['q2','q4','p8','l1','r1','r6','p16a','p16b','l2','ans0'],hl:['ans0'],
+  ann:[{t:'ans0',pos:'br',main:'16 − 16 ＝ 0'}]},
+ {k:'done',badge:'かんせい！',cls:'done',formula:'96 ÷ 4 ＝ 24',show:['q2','q4','p8','l1','r1','r6','p16a','p16b','l2','ans0'],hl:['q2','q4'],
+  ann:[{t:'q4',pos:'tr',main:'こたえは「24」！ 🎉'}]}
+];
+var cur=0, timer=null;
+var ids=['q2','q4','p8','l1','r1','r6','p16a','p16b','l2','ans0'];
+var dotsEl=document.getElementById('dots');
+steps.forEach(function(_,i){var b=document.createElement('button');b.className='dot';b.setAttribute('aria-label','ステップ'+(i+1));b.onclick=function(){stopAuto();go(i)};dotsEl.appendChild(b)});
+
+function drawArrows(){
+ var board=document.getElementById('board');
+ var svg=document.getElementById('arrows');
+ var s=steps[cur];
+ var br=board.getBoundingClientRect();
+ if(br.width===0) return;
+ var NS='http://www.w3.org/2000/svg';
+ while(svg.firstChild) svg.removeChild(svg.firstChild);
+ svg.setAttribute('viewBox','0 0 '+br.width+' '+br.height);
+ var defs=document.createElementNS(NS,'defs');
+ Object.keys(COLORS).forEach(function(key){
+   var m=document.createElementNS(NS,'marker');
+   m.setAttribute('id','ah-'+key);
+   m.setAttribute('viewBox','0 0 10 10');
+   m.setAttribute('refX','8'); m.setAttribute('refY','5');
+   m.setAttribute('markerWidth','7'); m.setAttribute('markerHeight','7');
+   m.setAttribute('orient','auto-start-reverse');
+   var p=document.createElementNS(NS,'path');
+   p.setAttribute('d','M 0 0 L 10 5 L 0 10 z');
+   p.setAttribute('fill',COLORS[key]);
+   m.appendChild(p); defs.appendChild(m);
+ });
+ svg.appendChild(defs);
+ var colorKey=COLORS[s.k]?s.k:'start';
+ document.querySelectorAll('#callouts .callout').forEach(function(co){
+   var target=document.getElementById(co.getAttribute('data-t'));
+   if(!target) return;
+   var tr=target.getBoundingClientRect();
+   var cr=co.getBoundingClientRect();
+   var cx=tr.left-br.left+tr.width/2, cy=tr.top-br.top+tr.height/2;
+   var cl=cr.left-br.left, ct=cr.top-br.top, crgt=cl+cr.width, cbtm=ct+cr.height;
+   var sx=Math.max(cl,Math.min(crgt,cx)), sy=Math.max(ct,Math.min(cbtm,cy));
+   var dx=sx-cx, dy=sy-cy, len=Math.sqrt(dx*dx+dy*dy)||1;
+   var ex=cx+dx/len*24, ey=cy+dy/len*24;
+   var mx=(sx+ex)/2 - dy/len*14, my=(sy+ey)/2 + dx/len*14;
+   var path=document.createElementNS(NS,'path');
+   path.setAttribute('d','M '+sx+' '+sy+' Q '+mx+' '+my+' '+ex+' '+ey);
+   path.setAttribute('class','arrowpath');
+   path.setAttribute('stroke',COLORS[colorKey]);
+   path.setAttribute('marker-end','url(#ah-'+colorKey+')');
+   svg.appendChild(path);
+   var dot=document.createElementNS(NS,'circle');
+   dot.setAttribute('cx',sx); dot.setAttribute('cy',sy); dot.setAttribute('r','5');
+   dot.setAttribute('fill',COLORS[colorKey]);
+   svg.appendChild(dot);
+ });
+}
+
+function render(){
+ var s=steps[cur];
+ ids.forEach(function(id){var el=document.getElementById(id);el.classList.add('hidden');el.classList.remove('pop','slideDown','show')});
+ s.show.forEach(function(id){var el=document.getElementById(id);el.classList.remove('hidden');el.classList.add('show')});
+ if(cur>0){var prev=steps[cur-1].show; s.show.forEach(function(id){if(prev.indexOf(id)===-1){var el=document.getElementById(id);var a=(s.anim&&s.anim[id])||'pop';el.classList.remove('pop','slideDown');void el.offsetWidth;el.classList.add(a)}})}
+ ['d9','d6','q2','q4','p8','r1','r6','p16a','p16b','ans0'].forEach(function(id){document.getElementById(id).classList.remove('hl')});
+ (s.hl||[]).forEach(function(id){document.getElementById(id).classList.add('hl')});
+ document.getElementById('badge').textContent=s.badge; document.getElementById('badge').className='badge '+s.cls;
+ document.getElementById('formula').textContent=s.formula;
+ var co=document.getElementById('callouts'); co.innerHTML='';
+ (s.ann||[]).forEach(function(a){
+   var d=document.createElement('div');
+   d.className='callout '+s.cls+' pos-'+a.pos;
+   d.setAttribute('data-t',a.t);
+   d.innerHTML=a.main+(a.sub?'<small>'+a.sub+'</small>':'');
+   co.appendChild(d);
+ });
+ document.querySelectorAll('#cycle .cyc').forEach(function(c){c.classList.toggle('on',c.getAttribute('data-k')===s.k)});
+ document.querySelectorAll('#dots .dot').forEach(function(d,i){d.classList.toggle('on',i===cur);d.classList.toggle('done',i<cur)});
+ document.getElementById('bar').style.width=(cur/(steps.length-1)*100)+'%';
+ if(typeof syncBar==='function') syncBar();
+ if(s.k==='done') confetti(); else document.getElementById('confetti').style.display='none';
+ requestAnimationFrame(drawArrows);
+}
+function go(n){cur=Math.max(0,Math.min(steps.length-1,n));render()}
+function stopAuto(){if(timer){clearInterval(timer);timer=null} if(typeof syncBar==='function') syncBar()}
+function toggleAuto(){
+ if(timer){stopAuto();return}
+ if(cur===steps.length-1) go(0);
+ timer=setInterval(function(){ if(cur>=steps.length-1){stopAuto();return} go(cur+1)},3200);
+ if(typeof syncBar==='function') syncBar();
+}
+window.addEventListener('resize',function(){requestAnimationFrame(drawArrows)});
+if(document.fonts&&document.fonts.ready){document.fonts.ready.then(function(){requestAnimationFrame(drawArrows)})}
+function confetti(){
+ var c=document.getElementById('confetti');c.innerHTML='';c.style.display='block';
+ var colors=['#2563eb','#ea580c','#16a34a','#db2777','#facc15'];
+ for(var i=0;i<50;i++){var el=document.createElement('i');el.style.left=(Math.random()*100)+'%';el.style.background=colors[i%5];el.style.animationDelay=(Math.random()*0.6)+'s';el.style.transform='rotate('+(Math.random()*360)+'deg)';c.appendChild(el)}
+ setTimeout(function(){c.style.display='none'},3000);
+}
+render();
+</script>
+
+<script>
+/* ===== Problem 2 : 84 / 3 ===== */
+var steps2=[
+ {k:'start',badge:'スタート',cls:'',formula:'84 ÷ 3 ＝ ？',show:[],hl:['bd8'],
+  ann:[{t:'bd8',pos:'tl',main:'まず「8」を 見るよ'}]},
+ {k:'tateru',badge:'① たてる',cls:'tateru',formula:'8 ÷ 3 を する',show:[],hl:['bd8'],
+  ann:[{t:'bd8',pos:'tl',main:'8 ÷ 3 を する'}]},
+ {k:'tateru',badge:'① たてる',cls:'tateru',formula:'8 ÷ 3 ＝ 2 あまり 2',show:['bq2'],hl:['bd8','bq2'],
+  ann:[{t:'bq2',pos:'tr',main:'2 を たてる'}]},
+ {k:'kakeru',badge:'② かける',cls:'kakeru',formula:'3 × 2 ＝ 6',show:['bq2','bp6'],hl:['bp6'],
+  ann:[{t:'bp6',pos:'ml',main:'3 × 2 ＝ 6'}]},
+ {k:'hiku',badge:'③ ひく',cls:'hiku',formula:'8 − 6 ＝ 2',show:['bq2','bp6','bl1','br2'],hl:['br2'],
+  ann:[{t:'br2',pos:'ml',main:'8 − 6 ＝ 2'}]},
+ {k:'orosu',badge:'④ おろす',cls:'orosu',formula:'2 と 4 で → 24',show:['bq2','bp6','bl1','br2','br4'],hl:['br2','br4'],anim:{br4:'slideDown'},
+  ann:[{t:'br4',pos:'mr',main:'4 を おろして「24」'}]},
+ {k:'tateru',badge:'① たてる（2回目）',cls:'tateru',formula:'24 ÷ 3 を する',show:['bq2','bp6','bl1','br2','br4'],hl:['br2','br4'],
+  ann:[{t:'br4',pos:'mr',main:'24 ÷ 3 を する'}]},
+ {k:'tateru',badge:'① たてる（2回目）',cls:'tateru',formula:'24 ÷ 3 ＝ 8',show:['bq2','bq8','bp6','bl1','br2','br4'],hl:['br4','bq8'],
+  ann:[{t:'bq8',pos:'tr',main:'8 を たてる'}]},
+ {k:'kakeru',badge:'② かける（2回目）',cls:'kakeru',formula:'3 × 8 ＝ 24',show:['bq2','bq8','bp6','bl1','br2','br4','bp24a','bp24b'],hl:['bp24a','bp24b'],
+  ann:[{t:'bp24b',pos:'mr',main:'3 × 8 ＝ 24'}]},
+ {k:'hiku',badge:'③ ひく（2回目）',cls:'hiku',formula:'24 − 24 ＝ 0',show:['bq2','bq8','bp6','bl1','br2','br4','bp24a','bp24b','bl2','bans0'],hl:['bans0'],
+  ann:[{t:'bans0',pos:'br',main:'24 − 24 ＝ 0'}]},
+ {k:'done',badge:'かんせい！',cls:'done',formula:'84 ÷ 3 ＝ 28',show:['bq2','bq8','bp6','bl1','br2','br4','bp24a','bp24b','bl2','bans0'],hl:['bq2','bq8'],
+  ann:[{t:'bq8',pos:'tr',main:'こたえは「28」！ 🎉'}]}
+];
+var cur2=0, timer2=null;
+var ids2=['bq2','bq8','bp6','bl1','br2','br4','bp24a','bp24b','bl2','bans0'];
+var dots2El=document.getElementById('dots2');
+steps2.forEach(function(_,i){var b=document.createElement('button');b.className='dot';b.setAttribute('aria-label','ステップ'+(i+1));b.onclick=function(){stopAuto2();go2(i)};dots2El.appendChild(b)});
+
+function drawArrows2(){
+ var board=document.getElementById('board2');
+ var svg=document.getElementById('arrows2');
+ var s=steps2[cur2];
+ var br=board.getBoundingClientRect();
+ if(br.width===0) return;
+ var NS='http://www.w3.org/2000/svg';
+ while(svg.firstChild) svg.removeChild(svg.firstChild);
+ svg.setAttribute('viewBox','0 0 '+br.width+' '+br.height);
+ var defs=document.createElementNS(NS,'defs');
+ Object.keys(COLORS).forEach(function(key){
+   var m=document.createElementNS(NS,'marker');
+   m.setAttribute('id','ah2-'+key);
+   m.setAttribute('viewBox','0 0 10 10');
+   m.setAttribute('refX','8'); m.setAttribute('refY','5');
+   m.setAttribute('markerWidth','7'); m.setAttribute('markerHeight','7');
+   m.setAttribute('orient','auto-start-reverse');
+   var p=document.createElementNS(NS,'path');
+   p.setAttribute('d','M 0 0 L 10 5 L 0 10 z');
+   p.setAttribute('fill',COLORS[key]);
+   m.appendChild(p); defs.appendChild(m);
+ });
+ svg.appendChild(defs);
+ var colorKey=COLORS[s.k]?s.k:'start';
+ document.querySelectorAll('#callouts2 .callout').forEach(function(co){
+   var target=document.getElementById(co.getAttribute('data-t'));
+   if(!target) return;
+   var tr=target.getBoundingClientRect();
+   var cr=co.getBoundingClientRect();
+   var cx=tr.left-br.left+tr.width/2, cy=tr.top-br.top+tr.height/2;
+   var cl=cr.left-br.left, ct=cr.top-br.top, crgt=cl+cr.width, cbtm=ct+cr.height;
+   var sx=Math.max(cl,Math.min(crgt,cx)), sy=Math.max(ct,Math.min(cbtm,cy));
+   var dx=sx-cx, dy=sy-cy, len=Math.sqrt(dx*dx+dy*dy)||1;
+   var ex=cx+dx/len*24, ey=cy+dy/len*24;
+   var mx=(sx+ex)/2 - dy/len*14, my=(sy+ey)/2 + dx/len*14;
+   var path=document.createElementNS(NS,'path');
+   path.setAttribute('d','M '+sx+' '+sy+' Q '+mx+' '+my+' '+ex+' '+ey);
+   path.setAttribute('class','arrowpath');
+   path.setAttribute('stroke',COLORS[colorKey]);
+   path.setAttribute('marker-end','url(#ah2-'+colorKey+')');
+   svg.appendChild(path);
+   var dot=document.createElementNS(NS,'circle');
+   dot.setAttribute('cx',sx); dot.setAttribute('cy',sy); dot.setAttribute('r','5');
+   dot.setAttribute('fill',COLORS[colorKey]);
+   svg.appendChild(dot);
+ });
+}
+
+function render2(){
+ var s=steps2[cur2];
+ ids2.forEach(function(id){var el=document.getElementById(id);el.classList.add('hidden');el.classList.remove('pop','slideDown','show')});
+ s.show.forEach(function(id){var el=document.getElementById(id);el.classList.remove('hidden');el.classList.add('show')});
+ if(cur2>0){var prev=steps2[cur2-1].show; s.show.forEach(function(id){if(prev.indexOf(id)===-1){var el=document.getElementById(id);var a=(s.anim&&s.anim[id])||'pop';el.classList.remove('pop','slideDown');void el.offsetWidth;el.classList.add(a)}})}
+ ['bd8','bd4','bq2','bq8','bp6','br2','br4','bp24a','bp24b','bans0'].forEach(function(id){document.getElementById(id).classList.remove('hl')});
+ (s.hl||[]).forEach(function(id){document.getElementById(id).classList.add('hl')});
+ document.getElementById('badge2').textContent=s.badge; document.getElementById('badge2').className='badge '+s.cls;
+ document.getElementById('formula2').textContent=s.formula;
+ var co=document.getElementById('callouts2'); co.innerHTML='';
+ (s.ann||[]).forEach(function(a){
+   var d=document.createElement('div');
+   d.className='callout '+s.cls+' pos-'+a.pos;
+   d.setAttribute('data-t',a.t);
+   d.innerHTML=a.main+(a.sub?'<small>'+a.sub+'</small>':'');
+   co.appendChild(d);
+ });
+ document.querySelectorAll('#cycle2 .cyc').forEach(function(c){c.classList.toggle('on',c.getAttribute('data-k')===s.k)});
+ document.querySelectorAll('#dots2 .dot').forEach(function(d,i){d.classList.toggle('on',i===cur2);d.classList.toggle('done',i<cur2)});
+ document.getElementById('bar2').style.width=(cur2/(steps2.length-1)*100)+'%';
+ if(typeof syncBar==='function') syncBar();
+ if(s.k==='done') confetti(); else if(steps[cur].k!=='done') document.getElementById('confetti').style.display='none';
+ requestAnimationFrame(drawArrows2);
+}
+function go2(n){cur2=Math.max(0,Math.min(steps2.length-1,n));render2()}
+function stopAuto2(){if(timer2){clearInterval(timer2);timer2=null} if(typeof syncBar==='function') syncBar()}
+function toggleAuto2(){
+ if(timer2){stopAuto2();return}
+ if(cur2===steps2.length-1) go2(0);
+ timer2=setInterval(function(){ if(cur2>=steps2.length-1){stopAuto2();return} go2(cur2+1)},3200);
+ if(typeof syncBar==='function') syncBar();
+}
+/* ===== shared fixed control bar : acts on the problem currently on screen ===== */
+var activeProb=1;
+function syncBar(){
+ var is1=activeProb===1;
+ var c=is1?cur:cur2, len=is1?steps.length:steps2.length, t=is1?timer:timer2;
+ document.getElementById('barLabel').textContent=is1?'もんだい1　96 ÷ 4':'もんだい2　84 ÷ 3';
+ document.getElementById('barPrev').disabled=c===0;
+ var bn=document.getElementById('barNext');
+ bn.textContent=c===len-1?'おわり ✓':'つぎへ ▶';
+ bn.disabled=c===len-1;
+ document.getElementById('barAuto').textContent=t?'⏸ とめる':'▶ じどうで すすむ';
+}
+function setActive(n){activeProb=n;syncBar()}
+document.getElementById('barNext').onclick=function(){ if(activeProb===1){stopAuto();go(cur+1)} else {stopAuto2();go2(cur2+1)} };
+document.getElementById('barPrev').onclick=function(){ if(activeProb===1){stopAuto();go(cur-1)} else {stopAuto2();go2(cur2-1)} };
+document.getElementById('barReset').onclick=function(){ if(activeProb===1){stopAuto();go(0)} else {stopAuto2();go2(0)} };
+document.getElementById('barAuto').onclick=function(){ if(activeProb===1) toggleAuto(); else toggleAuto2(); };
+document.addEventListener('keydown',function(e){
+ if(e.key==='ArrowRight'){ if(activeProb===1){stopAuto();go(cur+1)} else {stopAuto2();go2(cur2+1)} }
+ if(e.key==='ArrowLeft'){ if(activeProb===1){stopAuto();go(cur-1)} else {stopAuto2();go2(cur2-1)} }
+});
+function updateActiveFromScroll(){
+ var r=document.getElementById('prob2').getBoundingClientRect();
+ var n=r.top<window.innerHeight*0.5?2:1;
+ if(n!==activeProb){activeProb=n;syncBar()}
+}
+window.addEventListener('scroll',updateActiveFromScroll,{passive:true});
+document.getElementById('toProb2').onclick=function(){setActive(2);document.getElementById('prob2').scrollIntoView({behavior:'smooth'})};
+document.getElementById('toProb1').onclick=function(){setActive(1);window.scrollTo({top:0,behavior:'smooth'})};
+window.addEventListener('resize',function(){requestAnimationFrame(drawArrows2)});
+if(document.fonts&&document.fonts.ready){document.fonts.ready.then(function(){requestAnimationFrame(drawArrows2)})}
+render2();
+syncBar();
+</script>
+</body>
+</html>
