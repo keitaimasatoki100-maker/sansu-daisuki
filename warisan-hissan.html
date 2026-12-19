@@ -107,6 +107,44 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .confetti i{position:absolute;top:-20px;width:12px;height:18px;animation:fall 1.8s ease-in forwards}
 @keyframes fall{to{transform:translateY(105vh) rotate(720deg);opacity:.9}}
 @media (prefers-reduced-motion: reduce){*{animation-duration:.01ms !important;transition-duration:.01ms !important}}
+/* ===== smartphone refinements (<=600px) : display & usability only.
+   Placed last so these rules win over the base control/dot rules above. ===== */
+@media(max-width:600px){
+  /* heading: one line, no single-character orphan */
+  h1{font-size:23px;letter-spacing:0;white-space:nowrap}
+  /* cycle: fixed grid rows so an arrow never dangles alone at a line end */
+  .cycle{display:grid;grid-template-columns:1fr auto 1fr;gap:8px 6px;align-items:center}
+  .cycle .cyc{justify-content:center;padding:8px 6px;font-size:16px}
+  .cycle .cyc .num{width:24px;height:24px;font-size:13px}
+  .cycle>*:nth-child(1){grid-row:1;grid-column:1}
+  .cycle>*:nth-child(2){grid-row:1;grid-column:2}
+  .cycle>*:nth-child(3){grid-row:1;grid-column:3}
+  .cycle>*:nth-child(4){grid-row:2;grid-column:3;justify-self:center;transform:rotate(90deg)}
+  .cycle>*:nth-child(5){grid-row:3;grid-column:1}
+  .cycle>*:nth-child(6){grid-row:3;grid-column:2}
+  .cycle>*:nth-child(7){grid-row:3;grid-column:3}
+  .cycle>*:nth-child(8){display:none}
+  /* dots: small visible circle, 44x44px tap area */
+  .dots{gap:2px;margin-top:8px}
+  .dot{width:44px;height:44px;min-height:44px;padding:0;background:transparent;border-radius:10px;position:relative;transform:none}
+  .dot::after{content:'';position:absolute;left:50%;top:50%;width:14px;height:14px;border-radius:50%;background:#cbd5e1;transform:translate(-50%,-50%)}
+  .dot.on{background:transparent;transform:none}
+  .dot.on::after{background:var(--blue);transform:translate(-50%,-50%) scale(1.35)}
+  .dot.done{background:transparent}
+  .dot.done::after{background:#93c5fd}
+  /* callouts: dedicated strip under the hissan so they never cover the digits;
+     the arrows are measured from real positions, so they still point at the numbers */
+  #callouts,#callouts2{display:flex;justify-content:center;align-items:flex-start;min-height:58px;margin-top:12px}
+  .callout{position:relative;top:auto;right:auto;bottom:auto;left:auto;max-width:250px;font-size:15px;padding:9px 13px;margin:0 auto;transform-origin:center}
+  .callout small{font-size:13px}
+  /* control bar: label and buttons share wrapping rows, at most two rows */
+  .controlbar{padding:8px 10px;padding-bottom:max(env(safe-area-inset-bottom, 0px), 8px)}
+  .cb-inner{gap:6px 8px}
+  .cb-label{font-size:12px;padding:5px 8px}
+  .cb-btns{display:contents}
+  .controlbar button{min-height:48px;padding:8px 10px;font-size:15px}
+  .controlbar .btn-main{font-size:16px;padding:8px 14px}
+}
 </style>
 </head>
 <body>
@@ -512,7 +550,21 @@ function syncBar(){
  bn.textContent=c===len-1?'おわり ✓':'つぎへ ▶';
  bn.disabled=c===len-1;
  document.getElementById('barAuto').textContent=t?'⏸ とめる':'▶ じどうで すすむ';
+ fitWrapPad();
 }
+/* on phones, keep the page bottom padding matched to the control bar's real height
+   so the last button on the page is never hidden behind the fixed bar */
+function fitWrapPad(){
+ var w=document.querySelector('.wrap');
+ if(!w) return;
+ if(window.innerWidth<=600){
+   var h=document.getElementById('controlbar').offsetHeight;
+   w.style.paddingBottom=(h+20)+'px';
+ } else {
+   w.style.paddingBottom='';
+ }
+}
+window.addEventListener('resize',fitWrapPad);
 function setActive(n){activeProb=n;syncBar()}
 document.getElementById('barNext').onclick=function(){ if(activeProb===1){stopAuto();go(cur+1)} else {stopAuto2();go2(cur2+1)} };
 document.getElementById('barPrev').onclick=function(){ if(activeProb===1){stopAuto();go(cur-1)} else {stopAuto2();go2(cur2-1)} };
@@ -534,6 +586,7 @@ window.addEventListener('resize',function(){requestAnimationFrame(drawArrows2)})
 if(document.fonts&&document.fonts.ready){document.fonts.ready.then(function(){requestAnimationFrame(drawArrows2)})}
 render2();
 syncBar();
+fitWrapPad();
 </script>
 </body>
 </html>
