@@ -144,6 +144,18 @@ button:disabled{opacity:.45;cursor:not-allowed}
   .cb-btns{display:contents}
   .controlbar button{min-height:48px;padding:8px 10px;font-size:15px}
   .controlbar .btn-main{font-size:16px;padding:8px 14px}
+  /* first screen: tighten the stack above the board so the explanation strip
+     under the hissan starts as high as possible on a phone */
+  .wrap{padding-top:8px}
+  .sub{margin-top:2px}
+  .problem{margin-top:8px;padding:6px 16px}
+  .cycle{margin:8px 0}
+  .cycle .cyc{padding:6px 4px}
+  .stage{padding:12px 12px 14px}
+  .stephead{margin-bottom:6px}
+  .grid{grid-template-rows:40px 6px 40px 40px 6px 40px 40px 6px 40px;font-size:33px}
+  .bracket{font-size:27px}
+  #callouts,#callouts2{min-height:50px;margin-top:8px}
 }
 </style>
 </head>
@@ -565,6 +577,25 @@ function fitWrapPad(){
  }
 }
 window.addEventListener('resize',fitWrapPad);
+/* on phones, after a step change, scroll just enough so the explanation strip
+   under the hissan is on screen above the fixed control bar (never overlaid
+   on the digits themselves) */
+function ensureCalloutVisible(n){
+ if(window.innerWidth>600) return;
+ var co=document.getElementById(n===2?'callouts2':'callouts');
+ if(!co) return;
+ var bar=document.getElementById('controlbar');
+ var limit=window.innerHeight-(bar?bar.offsetHeight:0)-6;
+ var r=co.getBoundingClientRect();
+ var dy=0;
+ if(r.bottom>limit) dy=r.bottom-limit;
+ else if(r.top<6) dy=r.top-6;
+ if(dy) window.scrollBy(0,dy);
+}
+var _goStep=go, _goStep2=go2;
+go=function(n){_goStep(n); ensureCalloutVisible(1)};
+go2=function(n){_goStep2(n); ensureCalloutVisible(2)};
+window.addEventListener('resize',function(){ensureCalloutVisible(activeProb)});
 function setActive(n){activeProb=n;syncBar()}
 document.getElementById('barNext').onclick=function(){ if(activeProb===1){stopAuto();go(cur+1)} else {stopAuto2();go2(cur2+1)} };
 document.getElementById('barPrev').onclick=function(){ if(activeProb===1){stopAuto();go(cur-1)} else {stopAuto2();go2(cur2-1)} };
@@ -587,6 +618,7 @@ if(document.fonts&&document.fonts.ready){document.fonts.ready.then(function(){re
 render2();
 syncBar();
 fitWrapPad();
+if(window.innerWidth<=600) requestAnimationFrame(function(){ensureCalloutVisible(1)});
 </script>
 </body>
 </html>
