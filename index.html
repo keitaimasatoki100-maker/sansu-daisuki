@@ -2143,7 +2143,7 @@
       }
       const pt = (f) => { const a = (-90 + f * 360) * Math.PI / 180; return [50 + 44 * Math.cos(a), 50 + 44 * Math.sin(a)]; };
       return (
-        <svg viewBox="0 0 100 100" className="w-full max-w-[120px] mx-auto">
+        <svg viewBox="0 0 100 100" className="w-full max-w-[100px] mx-auto">
           {cuts.slice(0, -1).map((c, i) => {
             const [x0, y0] = pt(c); const [x1, y1] = pt(cuts[i + 1]);
             const large = (cuts[i + 1] - c) > 0.5 ? 1 : 0;
@@ -2392,7 +2392,7 @@
       const colClass = cols === 1 ? 'grid-cols-1' : cols === 3 ? 'grid-cols-3' : cols === 4 ? 'grid-cols-4' : 'grid-cols-2';
       const isWord = problem.op === '文章問題';
       return (
-        <div className={`grid ${isWord ? 'gap-2 sm:gap-3' : 'gap-3'} ${colClass} w-full`}>
+        <div className={`grid ${isWord ? 'gap-1.5 sm:gap-2' : 'gap-2'} ${colClass} w-full`}>
           {problem.options.map(opt => {
             const sel = selected.includes(opt.id);
             const overlay = isWord && (opt.kind === 'wordDiagram' || opt.kind === 'wordLine');
@@ -2410,7 +2410,7 @@
                 key={opt.id}
                 onClick={() => onTap(opt.id)}
                 disabled={disabled}
-                className={`relative rounded-2xl border-4 ${isWord ? 'p-1.5 sm:p-2' : 'p-2 sm:p-3'} flex items-center gap-2 transition-all active:scale-95 ${sel ? 'border-violet-500 bg-violet-50' : 'border-gray-200 bg-white hover:bg-gray-50'} ${disabled && !sel ? 'opacity-70' : ''}`}
+                className={`relative rounded-2xl border-4 ${isWord ? 'p-1.5 sm:p-2' : 'p-1.5 sm:p-2'} flex items-center gap-2 transition-all active:scale-95 ${sel ? 'border-violet-500 bg-violet-50' : 'border-gray-200 bg-white hover:bg-gray-50'} ${disabled && !sel ? 'opacity-70' : ''}`}
               >
                 {inner}
               </button>
@@ -3871,9 +3871,9 @@
       };
 
       const renderChoices = () => (
-        <div className={`w-full ${isWordProblem ? 'max-w-4xl gap-2 px-1' : 'max-w-xl gap-4 px-2'} flex flex-col relative z-10`}>
+        <div className={`w-full ${isWordProblem ? 'max-w-4xl gap-2 px-1' : 'max-w-xl gap-2 px-2'} flex flex-col relative z-10`}>
           {problem.fracDisplay && (
-            <div className="flex justify-center py-2 bg-sky-50 rounded-2xl border-2 border-sky-100">
+            <div className="flex justify-center py-1 bg-sky-50 rounded-2xl border-2 border-sky-100">
               <StackedFrac n={problem.fracDisplay.n} d={problem.fracDisplay.d} size="lg" />
             </div>
           )}
@@ -3885,7 +3885,7 @@
             <button
               onClick={() => handleCheck()}
               disabled={countdown !== null || selected.length === 0}
-              className={`text-lg sm:text-2xl md:text-3xl font-bold py-4 sm:py-6 rounded-xl sm:rounded-2xl transition-all w-full ${selected.length === 0 ? 'bg-gray-300 text-gray-500 shadow-[0_4px_0_#9ca3af] cursor-not-allowed opacity-50' : 'bg-orange-500 text-white shadow-[0_4px_0_#c2410c] active:shadow-[0_0px_0_rgba(0,0,0,0.2)] active:translate-y-[4px]'}`}
+              className={`text-lg sm:text-2xl md:text-3xl font-bold py-3 sm:py-4 rounded-xl sm:rounded-2xl transition-all w-full ${selected.length === 0 ? 'bg-gray-300 text-gray-500 shadow-[0_4px_0_#9ca3af] cursor-not-allowed opacity-50' : 'bg-orange-500 text-white shadow-[0_4px_0_#c2410c] active:shadow-[0_0px_0_rgba(0,0,0,0.2)] active:translate-y-[4px]'}`}
             >
               こたえる
             </button>
@@ -3910,14 +3910,14 @@
         ));
 
         return (
-          <div className={`w-full ${isNumberLine || isLength || isUnit || isApprox || isClock ? 'max-w-xl' : 'max-w-md'} flex flex-col gap-2 sm:gap-3 md:gap-4 px-1 sm:px-2 relative z-10`}>
-            <div className="grid grid-cols-3 gap-2 sm:gap-3 md:gap-4">
+          <div className={`w-full ${isNumberLine || isLength || isUnit || isApprox || isClock ? 'max-w-xl' : 'max-w-md'} flex flex-col gap-2 sm:gap-2.5 md:gap-3 px-1 sm:px-2 relative z-10`}>
+            <div className="grid grid-cols-3 gap-2 sm:gap-2.5 md:gap-3">
               {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
                 <button
                   key={num}
                   onClick={() => handleInput(num.toString())}
                   disabled={countdown !== null}
-                  className={`bg-white text-xl sm:text-3xl md:text-4xl font-bold text-gray-700 py-3 sm:py-5 md:py-6 rounded-xl sm:rounded-2xl transition-all ${countdown !== null ? 'opacity-50 cursor-not-allowed' : 'shadow-[0_4px_0_#e5e7eb] active:shadow-[0_0px_0_#e5e7eb] active:translate-y-[4px]'}`}
+                  className={`bg-white text-xl sm:text-3xl md:text-4xl font-bold text-gray-700 py-1.5 sm:py-3 md:py-3.5 rounded-xl sm:rounded-2xl transition-all ${countdown !== null ? 'opacity-50 cursor-not-allowed' : 'shadow-[0_4px_0_#e5e7eb] active:shadow-[0_0px_0_#e5e7eb] active:translate-y-[4px]'}`}
                 >
                   {num}
                 </button>
@@ -3925,21 +3925,21 @@
               <button
                 onClick={handleDelete}
                 disabled={countdown !== null}
-                className={`bg-gray-200 text-sm sm:text-xl md:text-2xl font-bold text-gray-700 py-3 sm:py-5 md:py-6 rounded-xl sm:rounded-2xl transition-all ${countdown !== null ? 'opacity-50 cursor-not-allowed' : 'shadow-[0_4px_0_#d1d5db] active:shadow-[0_0px_0_#d1d5db] active:translate-y-[4px]'}`}
+                className={`bg-gray-200 text-sm sm:text-xl md:text-2xl font-bold text-gray-700 py-1.5 sm:py-3 md:py-3.5 rounded-xl sm:rounded-2xl transition-all ${countdown !== null ? 'opacity-50 cursor-not-allowed' : 'shadow-[0_4px_0_#d1d5db] active:shadow-[0_0px_0_#d1d5db] active:translate-y-[4px]'}`}
               >
                 けす
               </button>
               <button
                 onClick={() => handleInput('0')}
                 disabled={countdown !== null}
-                className={`bg-white text-xl sm:text-3xl md:text-4xl font-bold text-gray-700 py-3 sm:py-5 md:py-6 rounded-xl sm:rounded-2xl transition-all ${countdown !== null ? 'opacity-50 cursor-not-allowed' : 'shadow-[0_4px_0_#e5e7eb] active:shadow-[0_0px_0_#e5e7eb] active:translate-y-[4px]'}`}
+                className={`bg-white text-xl sm:text-3xl md:text-4xl font-bold text-gray-700 py-1.5 sm:py-3 md:py-3.5 rounded-xl sm:rounded-2xl transition-all ${countdown !== null ? 'opacity-50 cursor-not-allowed' : 'shadow-[0_4px_0_#e5e7eb] active:shadow-[0_0px_0_#e5e7eb] active:translate-y-[4px]'}`}
               >
                 0
               </button>
               <button
                 onClick={() => handleInput('.')}
                 disabled={countdown !== null || (problem.answerType !== 'decimal' && !problem.allowDecimal)}
-                className={`bg-white text-xl sm:text-3xl md:text-4xl font-bold text-gray-700 py-3 sm:py-5 md:py-6 rounded-xl sm:rounded-2xl transition-all ${countdown !== null || (problem.answerType !== 'decimal' && !problem.allowDecimal) ? 'opacity-50 cursor-not-allowed' : 'shadow-[0_4px_0_#e5e7eb] active:shadow-[0_0px_0_#e5e7eb] active:translate-y-[4px]'} ${problem.answerType !== 'decimal' && !problem.allowDecimal ? 'invisible' : ''}`}
+                className={`bg-white text-xl sm:text-3xl md:text-4xl font-bold text-gray-700 py-1.5 sm:py-3 md:py-3.5 rounded-xl sm:rounded-2xl transition-all ${countdown !== null || (problem.answerType !== 'decimal' && !problem.allowDecimal) ? 'opacity-50 cursor-not-allowed' : 'shadow-[0_4px_0_#e5e7eb] active:shadow-[0_0px_0_#e5e7eb] active:translate-y-[4px]'} ${problem.answerType !== 'decimal' && !problem.allowDecimal ? 'invisible' : ''}`}
               >
                 .
               </button>
@@ -3947,7 +3947,7 @@
             <button
               onClick={handleCheck}
               disabled={!canSubmit}
-              className={`text-lg sm:text-2xl md:text-3xl font-bold py-4 sm:py-6 md:py-8 rounded-xl sm:rounded-2xl transition-all w-full mt-2 ${
+              className={`text-lg sm:text-2xl md:text-3xl font-bold py-3 sm:py-4 md:py-5 rounded-xl sm:rounded-2xl transition-all w-full mt-2 ${
                 !canSubmit ? 'bg-gray-300 text-gray-500 shadow-[0_4px_0_#9ca3af] cursor-not-allowed opacity-50' : 'bg-orange-500 text-white shadow-[0_4px_0_#c2410c] active:shadow-[0_0px_0_rgba(0,0,0,0.2)] active:translate-y-[4px]'}`}
             >
               こたえる
@@ -3958,7 +3958,7 @@
 
       return (
         <div className={`flex flex-col min-h-screen ${theme.bg} font-sans`}>
-          <div className="flex flex-wrap justify-between items-center p-2 sm:p-4 bg-white shadow-sm sticky top-0 z-[100] shrink-0">
+          <div className="flex flex-wrap justify-between items-center p-2 sm:p-3 bg-white shadow-sm sticky top-0 z-[100] shrink-0">
             <button 
               onClick={() => {
                 if (isEscalation && course.mode === 'unlimited') {
@@ -4039,16 +4039,16 @@
             <div className={`w-full flex-1 bg-white sm:rounded-t-3xl shadow-lg relative flex flex-col`}>
               
               {(isWordProblem || isApprox || isUnit || isNumberLine || isFraction || isMissing || isDecimal) && (
-                <div className={`w-full ${isWordProblem ? 'p-2 sm:p-4' : 'p-4 sm:p-8'} z-20 shrink-0 border-b-4 ${isDecimal ? 'bg-amber-50 border-amber-100' : isMissing ? 'bg-fuchsia-50 border-fuchsia-100' : isFraction ? 'bg-sky-50 border-sky-100' : isWordProblem ? 'bg-indigo-50 border-indigo-100' : isUnit ? 'bg-cyan-50 border-cyan-100' : isNumberLine ? 'bg-pink-50 border-pink-100' : 'bg-orange-50 border-orange-100'}`}>
-                  <div className={`${isWordProblem ? 'text-base sm:text-[22px] leading-[1.85] p-2.5 sm:p-3' : 'text-xl sm:text-2xl md:text-3xl leading-relaxed p-4'} font-bold text-gray-800 whitespace-pre-wrap text-left w-full max-w-4xl mx-auto border-l-4 pl-4 bg-white rounded-r-xl shadow-sm ${isDecimal ? 'border-amber-400' : isMissing ? 'border-fuchsia-400' : isFraction ? 'border-sky-400' : isWordProblem ? 'border-indigo-400' : isUnit ? 'border-cyan-400' : isNumberLine ? 'border-pink-400' : 'border-orange-400'}`}>
+                <div className={`w-full ${isWordProblem ? 'p-2 sm:p-3' : 'p-2.5 sm:p-4'} z-20 shrink-0 border-b-4 ${isDecimal ? 'bg-amber-50 border-amber-100' : isMissing ? 'bg-fuchsia-50 border-fuchsia-100' : isFraction ? 'bg-sky-50 border-sky-100' : isWordProblem ? 'bg-indigo-50 border-indigo-100' : isUnit ? 'bg-cyan-50 border-cyan-100' : isNumberLine ? 'bg-pink-50 border-pink-100' : 'bg-orange-50 border-orange-100'}`}>
+                  <div className={`${isWordProblem ? 'text-base sm:text-[22px] leading-[1.85] p-2.5 sm:p-3' : 'text-xl sm:text-2xl md:text-3xl leading-relaxed p-3'} font-bold text-gray-800 whitespace-pre-wrap text-left w-full max-w-4xl mx-auto border-l-4 pl-4 bg-white rounded-r-xl shadow-sm ${isDecimal ? 'border-amber-400' : isMissing ? 'border-fuchsia-400' : isFraction ? 'border-sky-400' : isWordProblem ? 'border-indigo-400' : isUnit ? 'border-cyan-400' : isNumberLine ? 'border-pink-400' : 'border-orange-400'}`}>
                     {isWordProblem ? <WpRubyText text={problem.text} /> : <FracText text={problem.text} />}
                   </div>
                 </div>
               )}
 
               <div className="w-full flex flex-row relative">
-                <div className={`flex flex-col items-center justify-start p-1 sm:p-4 order-1 bg-white z-10 ${isWordProblem ? 'pb-2 sm:pb-4' : 'pb-8 sm:pb-24'} ${hasRightPanel ? 'w-3/5 sm:w-1/2 border-r-2 border-gray-100' : 'w-full'}`}>
-                  <div className="sticky top-[80px] flex flex-col items-center w-full">
+                <div className={`flex flex-col items-center justify-start p-1 sm:p-3 order-1 bg-white z-10 ${isWordProblem ? 'pb-1 sm:pb-2' : 'pb-1 sm:pb-3'} ${hasRightPanel ? 'w-3/5 sm:w-1/2 border-r-2 border-gray-100' : 'w-full'}`}>
+                  <div className="sticky top-[64px] flex flex-col items-center w-full">
                     
                     {status === 'correct' && (
                       <div className="absolute top-16 left-1/2 -translate-x-1/2 z-30 animate-in zoom-in duration-200 pointer-events-none">
@@ -4063,12 +4063,12 @@
 
                     {isClock && (
                       <div className="w-full flex flex-col items-center p-2">
-                         <span className="text-xl sm:text-2xl font-bold text-gray-800 mb-4"><FracText text={problem.text} /></span>
+                         <span className="text-xl sm:text-2xl font-bold text-gray-800 mb-2"><FracText text={problem.text} /></span>
                          
                          {true && (
                            <div className="w-full flex justify-center animate-in fade-in zoom-in duration-200">
                              {problem.answerType === 'clock_read' ? (
-                               <ClockSVG h={problem.h1} m={problem.m1} size={150} />
+                               <ClockSVG h={problem.h1} m={problem.m1} size={128} />
                              ) : (
                                <TimeLineSVG 
                                  h1={problem.h1} 
@@ -4095,35 +4095,35 @@
                       </div>
                     ) : !isClock && !isFraction && !isMissing && !isDecimal ? (
                       <React.Fragment>
-                        <div className="h-10 mt-2 flex items-center justify-center">
+                        <div className="h-7 mt-1 flex items-center justify-center">
                           {isAdaptiveKuku && adaptiveWeak && (
                             <span className="bg-amber-100 border-2 border-amber-400 text-amber-800 font-extrabold text-base md:text-lg px-4 py-1 rounded-full">にがてかも？？</span>
                           )}
                         </div>
-                        <div className="text-5xl md:text-7xl font-bold text-center mt-2 tracking-widest">{problem.n1} {problem.op} {problem.n2} = </div>
+                        <div className="text-4xl sm:text-5xl md:text-6xl font-bold text-center mt-1 tracking-widest">{problem.n1} {problem.op} {problem.n2} = </div>
                       </React.Fragment>
                     ) : null}
 
                     {isDecimal && problem.line && <DecLine {...problem.line} />}
                     {isDecimal && problem.eq && !hasRightPanel && (
-                      <div className="text-4xl sm:text-5xl md:text-6xl font-bold text-center mt-8 tracking-widest text-amber-800">{problem.eq}</div>
+                      <div className="text-4xl sm:text-5xl md:text-6xl font-bold text-center mt-3 tracking-widest text-amber-800">{problem.eq}</div>
                     )}
                     {isMissing && problem.eq && (
-                      <div className="text-4xl sm:text-5xl md:text-6xl font-bold text-center mt-8 tracking-widest text-fuchsia-800">{problem.eq.replace(/-/g, '−')}</div>
+                      <div className="text-4xl sm:text-5xl md:text-6xl font-bold text-center mt-3 tracking-widest text-fuchsia-800">{problem.eq.replace(/-/g, '−')}</div>
                     )}
 
-                    <div className={`flex justify-center items-end gap-2 ${isWordProblem ? 'mt-1' : 'mt-8'}`}>
+                    <div className={`flex justify-center items-end gap-2 ${isWordProblem ? 'mt-1' : 'mt-3'}`}>
                       {problem.answerType === 'integer' || problem.answerType === 'decimal' || (!problem.answerType && !isLength && !isUnit && !isWordProblem && !isApprox && !isClock) ? (
-                         <div onClick={() => setFocusedInput('ans')} className={`w-32 h-24 bg-gray-100 rounded-2xl flex items-center justify-center text-5xl font-bold border-4 ${focusedInput === 'ans' ? 'border-orange-400' : ''}`}>{userInput || '?'}</div>
+                         <div onClick={() => setFocusedInput('ans')} className={`w-32 h-20 bg-gray-100 rounded-2xl flex items-center justify-center text-5xl font-bold border-4 ${focusedInput === 'ans' ? 'border-orange-400' : ''}`}>{userInput || '?'}</div>
                       ) : problem.answerType === 'fraction_proper' || problem.answerType === 'fraction_improper' ? (
                          <div className="flex flex-col items-center gap-2">
-                           <div onClick={() => setFocusedInput('num')} className={`w-24 h-16 bg-gray-100 rounded-xl flex items-center justify-center text-4xl font-bold border-4 ${focusedInput === 'num' ? 'border-orange-400' : ''}`}>{userInputNum || '?'}</div>
+                           <div onClick={() => setFocusedInput('num')} className={`w-24 h-14 bg-gray-100 rounded-xl flex items-center justify-center text-4xl font-bold border-4 ${focusedInput === 'num' ? 'border-orange-400' : ''}`}>{userInputNum || '?'}</div>
                            <div className="w-28 h-1.5 bg-gray-800 rounded-full"></div>
-                           <div onClick={() => setFocusedInput('den')} className={`w-24 h-16 bg-gray-100 rounded-xl flex items-center justify-center text-4xl font-bold border-4 ${focusedInput === 'den' ? 'border-orange-400' : ''}`}>{userInputDen || '?'}</div>
+                           <div onClick={() => setFocusedInput('den')} className={`w-24 h-14 bg-gray-100 rounded-xl flex items-center justify-center text-4xl font-bold border-4 ${focusedInput === 'den' ? 'border-orange-400' : ''}`}>{userInputDen || '?'}</div>
                          </div>
                       ) : problem.answerType === 'fraction_mixed' ? (
                          <div className="flex items-center gap-3">
-                           <div onClick={() => setFocusedInput('int')} className={`w-24 h-32 bg-gray-100 rounded-xl flex items-center justify-center text-5xl font-bold border-4 ${focusedInput === 'int' ? 'border-orange-400' : ''}`}>{userInputInt || '?'}</div>
+                           <div onClick={() => setFocusedInput('int')} className={`w-24 h-24 bg-gray-100 rounded-xl flex items-center justify-center text-5xl font-bold border-4 ${focusedInput === 'int' ? 'border-orange-400' : ''}`}>{userInputInt || '?'}</div>
                            <div className="flex flex-col items-center gap-2">
                              <div onClick={() => setFocusedInput('num')} className={`w-20 h-14 bg-gray-100 rounded-xl flex items-center justify-center text-3xl font-bold border-4 ${focusedInput === 'num' ? 'border-orange-400' : ''}`}>{userInputNum || '?'}</div>
                              <div className="w-24 h-1.5 bg-gray-800 rounded-full"></div>
@@ -4132,7 +4132,7 @@
                          </div>
                       ) : problem.answerType === 'length_cm' ? (
                          <div className="flex items-center gap-2">
-                           <div onClick={() => setFocusedInput('cm')} className={`w-24 h-16 bg-gray-100 rounded-xl flex items-center justify-center text-4xl font-bold border-4 ${focusedInput === 'cm' ? 'border-orange-400' : ''}`}>{userInputCm || '?'}</div>
+                           <div onClick={() => setFocusedInput('cm')} className={`w-24 h-14 bg-gray-100 rounded-xl flex items-center justify-center text-4xl font-bold border-4 ${focusedInput === 'cm' ? 'border-orange-400' : ''}`}>{userInputCm || '?'}</div>
                            <span className="text-2xl sm:text-4xl font-bold text-gray-800">cm</span>
                          </div>
                       ) : problem.answerType === 'length_mm' ? (
@@ -4142,47 +4142,47 @@
                          </div>
                       ) : problem.answerType === 'length_cm_mm' ? (
                          <div className="flex items-center gap-3">
-                           <div onClick={() => setFocusedInput('cm')} className={`w-20 h-16 bg-gray-100 rounded-xl flex items-center justify-center text-3xl font-bold border-4 ${focusedInput === 'cm' ? 'border-orange-400' : ''}`}>{userInputCm || '?'}</div>
+                           <div onClick={() => setFocusedInput('cm')} className={`w-20 h-14 bg-gray-100 rounded-xl flex items-center justify-center text-3xl font-bold border-4 ${focusedInput === 'cm' ? 'border-orange-400' : ''}`}>{userInputCm || '?'}</div>
                            <span className="text-xl font-bold">cm</span>
-                           <div onClick={() => setFocusedInput('mm')} className={`w-20 h-16 bg-gray-100 rounded-xl flex items-center justify-center text-3xl font-bold border-4 ${focusedInput === 'mm' ? 'border-orange-400' : ''}`}>{userInputMm || '?'}</div>
+                           <div onClick={() => setFocusedInput('mm')} className={`w-20 h-14 bg-gray-100 rounded-xl flex items-center justify-center text-3xl font-bold border-4 ${focusedInput === 'mm' ? 'border-orange-400' : ''}`}>{userInputMm || '?'}</div>
                            <span className="text-xl font-bold">mm</span>
                          </div>
                       ) : problem.answerType === 'unit_large' ? (
                          <div className="flex items-center gap-2">
-                           <div onClick={() => setFocusedInput('unit1')} className={`w-32 h-16 bg-gray-100 rounded-xl flex items-center justify-center text-4xl font-bold border-4 ${focusedInput === 'unit1' ? 'border-orange-400' : ''}`}>{userInputUnit1 || '?'}</div>
+                           <div onClick={() => setFocusedInput('unit1')} className={`w-32 h-14 bg-gray-100 rounded-xl flex items-center justify-center text-4xl font-bold border-4 ${focusedInput === 'unit1' ? 'border-orange-400' : ''}`}>{userInputUnit1 || '?'}</div>
                            <span className="text-2xl sm:text-4xl font-bold text-gray-800">{problem.unitLarge}</span>
                          </div>
                       ) : problem.answerType === 'unit_small' || problem.answerType === 'unit_small_from_composite' ? (
                          <div className="flex items-center gap-2">
-                           <div onClick={() => setFocusedInput('unit1')} className={`w-32 h-16 bg-gray-100 rounded-xl flex items-center justify-center text-4xl font-bold border-4 ${focusedInput === 'unit1' ? 'border-orange-400' : ''}`}>{userInputUnit1 || '?'}</div>
+                           <div onClick={() => setFocusedInput('unit1')} className={`w-32 h-14 bg-gray-100 rounded-xl flex items-center justify-center text-4xl font-bold border-4 ${focusedInput === 'unit1' ? 'border-orange-400' : ''}`}>{userInputUnit1 || '?'}</div>
                            <span className="text-2xl sm:text-4xl font-bold text-gray-800">{problem.unitSmall}</span>
                          </div>
                       ) : problem.answerType === 'unit_composite_from_small' ? (
                          <div className="flex items-center gap-3">
-                           <div onClick={() => setFocusedInput('unit1')} className={`w-20 h-16 bg-gray-100 rounded-xl flex items-center justify-center text-3xl font-bold border-4 ${focusedInput === 'unit1' ? 'border-orange-400' : ''}`}>{userInputUnit1 || '?'}</div>
+                           <div onClick={() => setFocusedInput('unit1')} className={`w-20 h-14 bg-gray-100 rounded-xl flex items-center justify-center text-3xl font-bold border-4 ${focusedInput === 'unit1' ? 'border-orange-400' : ''}`}>{userInputUnit1 || '?'}</div>
                            <span className="text-xl font-bold">{problem.unitLarge}</span>
-                           <div onClick={() => setFocusedInput('unit2')} className={`w-20 h-16 bg-gray-100 rounded-xl flex items-center justify-center text-3xl font-bold border-4 ${focusedInput === 'unit2' ? 'border-orange-400' : ''}`}>{userInputUnit2 || '?'}</div>
+                           <div onClick={() => setFocusedInput('unit2')} className={`w-20 h-14 bg-gray-100 rounded-xl flex items-center justify-center text-3xl font-bold border-4 ${focusedInput === 'unit2' ? 'border-orange-400' : ''}`}>{userInputUnit2 || '?'}</div>
                            <span className="text-xl font-bold">{problem.unitSmall}</span>
                          </div>
                       ) : problem.answerType === 'approx_range' ? (
                          <div className="flex items-center gap-3">
-                           <div onClick={() => setFocusedInput('approx1')} className={`w-24 h-16 bg-gray-100 rounded-xl flex items-center justify-center text-3xl font-bold border-4 ${focusedInput === 'approx1' ? 'border-orange-400' : ''}`}>{userInputApprox1 || '?'}</div>
+                           <div onClick={() => setFocusedInput('approx1')} className={`w-24 h-14 bg-gray-100 rounded-xl flex items-center justify-center text-3xl font-bold border-4 ${focusedInput === 'approx1' ? 'border-orange-400' : ''}`}>{userInputApprox1 || '?'}</div>
                            <span className="text-lg font-bold">以上</span>
-                           <div onClick={() => setFocusedInput('approx2')} className={`w-24 h-16 bg-gray-100 rounded-xl flex items-center justify-center text-3xl font-bold border-4 ${focusedInput === 'approx2' ? 'border-orange-400' : ''}`}>{userInputApprox2 || '?'}</div>
+                           <div onClick={() => setFocusedInput('approx2')} className={`w-24 h-14 bg-gray-100 rounded-xl flex items-center justify-center text-3xl font-bold border-4 ${focusedInput === 'approx2' ? 'border-orange-400' : ''}`}>{userInputApprox2 || '?'}</div>
                            <span className="text-lg font-bold">未満</span>
                          </div>
                       ) : problem.answerType === 'clock' || problem.answerType === 'clock_read' ? (
                          <div className="flex items-center gap-3">
-                           <div onClick={() => setFocusedInput('unit1')} className={`w-24 h-16 bg-gray-100 rounded-xl flex items-center justify-center text-3xl font-bold border-4 ${focusedInput === 'unit1' ? 'border-orange-400' : ''}`}>{userInputUnit1 || '?'}</div>
+                           <div onClick={() => setFocusedInput('unit1')} className={`w-24 h-14 bg-gray-100 rounded-xl flex items-center justify-center text-3xl font-bold border-4 ${focusedInput === 'unit1' ? 'border-orange-400' : ''}`}>{userInputUnit1 || '?'}</div>
                            <span className="text-xl font-bold">時</span>
-                           <div onClick={() => setFocusedInput('unit2')} className={`w-24 h-16 bg-gray-100 rounded-xl flex items-center justify-center text-3xl font-bold border-4 ${focusedInput === 'unit2' ? 'border-orange-400' : ''}`}>{userInputUnit2 || '?'}</div>
+                           <div onClick={() => setFocusedInput('unit2')} className={`w-24 h-14 bg-gray-100 rounded-xl flex items-center justify-center text-3xl font-bold border-4 ${focusedInput === 'unit2' ? 'border-orange-400' : ''}`}>{userInputUnit2 || '?'}</div>
                            <span className="text-xl font-bold">分</span>
                          </div>
                       ) : problem.answerType === 'duration' ? (
                          <div className="flex items-center gap-3">
-                           <div onClick={() => setFocusedInput('unit1')} className={`w-24 h-16 bg-gray-100 rounded-xl flex items-center justify-center text-3xl font-bold border-4 ${focusedInput === 'unit1' ? 'border-orange-400' : ''}`}>{userInputUnit1 || '?'}</div>
+                           <div onClick={() => setFocusedInput('unit1')} className={`w-24 h-14 bg-gray-100 rounded-xl flex items-center justify-center text-3xl font-bold border-4 ${focusedInput === 'unit1' ? 'border-orange-400' : ''}`}>{userInputUnit1 || '?'}</div>
                            <span className="text-xl font-bold">時間</span>
-                           <div onClick={() => setFocusedInput('unit2')} className={`w-24 h-16 bg-gray-100 rounded-xl flex items-center justify-center text-3xl font-bold border-4 ${focusedInput === 'unit2' ? 'border-orange-400' : ''}`}>{userInputUnit2 || '?'}</div>
+                           <div onClick={() => setFocusedInput('unit2')} className={`w-24 h-14 bg-gray-100 rounded-xl flex items-center justify-center text-3xl font-bold border-4 ${focusedInput === 'unit2' ? 'border-orange-400' : ''}`}>{userInputUnit2 || '?'}</div>
                            <span className="text-xl font-bold">分</span>
                          </div>
                       ) : null}
@@ -4190,13 +4190,13 @@
                       {problem.rem !== undefined && !isLength && !isUnit && !isWordProblem && !isApprox && !isClock && (
                          <div className="flex items-center gap-2">
                            <span className="text-2xl font-bold">あまり</span>
-                           <div onClick={() => setFocusedInput('rem')} className={`w-24 h-24 bg-gray-100 rounded-2xl flex items-center justify-center text-5xl font-bold border-4 ${focusedInput === 'rem' ? 'border-orange-400' : ''}`}>{userInputRem || '?'}</div>
+                           <div onClick={() => setFocusedInput('rem')} className={`w-24 h-20 bg-gray-100 rounded-2xl flex items-center justify-center text-5xl font-bold border-4 ${focusedInput === 'rem' ? 'border-orange-400' : ''}`}>{userInputRem || '?'}</div>
                          </div>
                       )}
                     </div>
 
                     {hintText && (
-                      <div className={`${isWordProblem ? 'mt-2' : 'mt-4'} w-full max-w-md flex flex-col items-center`}>
+                      <div className={`${isWordProblem ? 'mt-2' : 'mt-2'} w-full max-w-md flex flex-col items-center`}>
                         <button
                           onClick={(e) => { e.currentTarget.blur(); setShowHint(prev => !prev); }}
                           className={`px-6 py-2 rounded-2xl font-bold shadow-sm border transition-all flex items-center gap-2 ${showHint ? 'bg-amber-400 text-white border-amber-500 hover:bg-amber-500' : 'bg-white text-amber-700 border-amber-300 hover:bg-amber-50'}`}
@@ -4212,7 +4212,7 @@
                     )}
 
                     {currentProblemMistakes >= 2 && status !== 'correct' && (
-                      <div className={`${isWordProblem ? 'mt-3 p-3' : 'mt-6 p-4'} bg-red-50 border-4 border-red-300 rounded-2xl w-full max-w-md animate-in zoom-in text-center shadow-sm`}>
+                      <div className={`${isWordProblem ? 'mt-3 p-3' : 'mt-2 p-3'} bg-red-50 border-4 border-red-300 rounded-2xl w-full max-w-md animate-in zoom-in text-center shadow-sm`}>
                         <span className="text-sm md:text-base font-bold text-red-800 mb-2 block">せいかいは コレだよ！ かきうつしてね！</span>
                         <div className="text-3xl md:text-4xl font-extrabold text-red-600 tracking-widest flex justify-center items-center">
                           {renderCorrectAnswer(problem)}
@@ -4221,13 +4221,13 @@
                     )}
 
                     {isWordProblem && status === 'correct' && problem.equation && (
-                      <div className={`${isWordProblem ? 'mt-3 p-3' : 'mt-6 p-4'} bg-yellow-50 border-4 border-yellow-300 rounded-2xl w-full max-w-md animate-in zoom-in text-center shadow-sm`}>
+                      <div className={`${isWordProblem ? 'mt-3 p-3' : 'mt-2 p-3'} bg-yellow-50 border-4 border-yellow-300 rounded-2xl w-full max-w-md animate-in zoom-in text-center shadow-sm`}>
                         <span className="text-sm md:text-base font-bold text-yellow-800 mb-1 block leading-[1.9]">こたえを だすための <WpRubyText text="式" /></span>
                         <span className="text-3xl md:text-4xl font-extrabold text-gray-800 tracking-widest">{problem.equation}</span>
                       </div>
                     )}
 
-                    <div className={`${isWordProblem ? 'mt-2 pb-2' : 'mt-4 sm:mt-6 pb-4'} w-full flex justify-center`}>
+                    <div className={`${isWordProblem ? 'mt-1 pb-1' : 'mt-2 sm:mt-3 pb-2'} w-full flex justify-center`}>
                       {isChoice ? renderChoices() : renderNumpad()}
                     </div>
                   </div>
@@ -4235,7 +4235,7 @@
 
                 {hasRightPanel && (
                   <div className="w-2/5 sm:w-1/2 bg-amber-50 order-2 relative min-h-[420px] sm:min-h-[560px]">
-                    <div className="sticky top-[80px] left-0 w-full flex justify-between items-center p-2 sm:p-4 z-20 pointer-events-none">
+                    <div className="sticky top-[64px] left-0 w-full flex justify-between items-center p-2 sm:p-4 z-20 pointer-events-none">
                       <span className="text-xs sm:text-sm md:text-base font-bold text-amber-700/80 pl-1 sm:pl-2 drop-shadow-sm bg-amber-100/80 px-2 py-1 rounded">かきこみ</span>
                       <div className="flex gap-1 sm:gap-2 pointer-events-auto">
                         <button 
@@ -4257,7 +4257,7 @@
                     
                     <div className="absolute inset-0 w-full h-full pointer-events-none z-0">
                       <GridBackground />
-                      <div className="sticky top-[120px]">
+                      <div className="sticky top-[104px]">
                         <VerticalMath problem={problem} />
                       </div>
                     </div>
@@ -4451,12 +4451,12 @@
     );
     // 数字キーの配置・間隔は、たし算レベル1（メインクイズの数字キー）と完全に同じにする
     const StepNumPad = ({ onDigit, onDelete, disabled }) => (
-      <div className="w-full max-w-md grid grid-cols-3 gap-2 sm:gap-3 md:gap-4 px-1 sm:px-2">
+      <div className="w-full max-w-md grid grid-cols-3 gap-2 sm:gap-2.5 md:gap-3 px-1 sm:px-2">
         {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
-          <button key={num} onClick={() => onDigit(num.toString())} disabled={disabled} className={`bg-white text-xl sm:text-3xl md:text-4xl font-bold text-gray-700 py-3 sm:py-5 md:py-6 rounded-xl sm:rounded-2xl transition-all ${disabled ? 'opacity-50 cursor-not-allowed' : 'shadow-[0_4px_0_#e5e7eb] active:shadow-[0_0px_0_#e5e7eb] active:translate-y-[4px]'}`}>{num}</button>
+          <button key={num} onClick={() => onDigit(num.toString())} disabled={disabled} className={`bg-white text-xl sm:text-3xl md:text-4xl font-bold text-gray-700 py-1.5 sm:py-3 md:py-3.5 rounded-xl sm:rounded-2xl transition-all ${disabled ? 'opacity-50 cursor-not-allowed' : 'shadow-[0_4px_0_#e5e7eb] active:shadow-[0_0px_0_#e5e7eb] active:translate-y-[4px]'}`}>{num}</button>
         ))}
-        <button onClick={onDelete} disabled={disabled} className={`bg-gray-200 text-sm sm:text-xl md:text-2xl font-bold text-gray-700 py-3 sm:py-5 md:py-6 rounded-xl sm:rounded-2xl transition-all ${disabled ? 'opacity-50 cursor-not-allowed' : 'shadow-[0_4px_0_#d1d5db] active:shadow-[0_0px_0_#d1d5db] active:translate-y-[4px]'}`}>けす</button>
-        <button onClick={() => onDigit('0')} disabled={disabled} className={`bg-white text-xl sm:text-3xl md:text-4xl font-bold text-gray-700 py-3 sm:py-5 md:py-6 rounded-xl sm:rounded-2xl transition-all ${disabled ? 'opacity-50 cursor-not-allowed' : 'shadow-[0_4px_0_#e5e7eb] active:shadow-[0_0px_0_#e5e7eb] active:translate-y-[4px]'}`}>0</button>
+        <button onClick={onDelete} disabled={disabled} className={`bg-gray-200 text-sm sm:text-xl md:text-2xl font-bold text-gray-700 py-1.5 sm:py-3 md:py-3.5 rounded-xl sm:rounded-2xl transition-all ${disabled ? 'opacity-50 cursor-not-allowed' : 'shadow-[0_4px_0_#d1d5db] active:shadow-[0_0px_0_#d1d5db] active:translate-y-[4px]'}`}>けす</button>
+        <button onClick={() => onDigit('0')} disabled={disabled} className={`bg-white text-xl sm:text-3xl md:text-4xl font-bold text-gray-700 py-1.5 sm:py-3 md:py-3.5 rounded-xl sm:rounded-2xl transition-all ${disabled ? 'opacity-50 cursor-not-allowed' : 'shadow-[0_4px_0_#e5e7eb] active:shadow-[0_0px_0_#e5e7eb] active:translate-y-[4px]'}`}>0</button>
         <div></div>
       </div>
     );
@@ -4646,16 +4646,16 @@
 
       return (
         <div className={`flex flex-col min-h-screen ${theme.bg} font-sans`}>
-          <div className="flex flex-wrap justify-between items-center p-2 sm:p-4 bg-white shadow-sm sticky top-0 z-[100] shrink-0">
+          <div className="flex flex-wrap justify-between items-center p-2 sm:p-3 bg-white shadow-sm sticky top-0 z-[100] shrink-0">
             <button onClick={() => setView('level')} className="flex items-center gap-2 text-gray-500 hover:text-gray-800 font-bold px-2 sm:px-4 py-2 rounded-lg hover:bg-gray-100 transition-colors shrink-0">
               <ArrowLeft className="w-5 h-5 inline-block" /> <span>もどる</span>
             </button>
-            <div className="text-xs sm:text-base md:text-xl font-extrabold text-gray-800 leading-tight text-center order-3 w-full mt-1 sm:order-none sm:w-auto sm:mt-0">{config.title}</div>
+            <div className="text-xs sm:text-base md:text-xl font-extrabold text-gray-800 leading-tight text-center sm:order-none sm:w-auto">{config.title}</div>
             <div className="flex items-center gap-1 font-bold text-yellow-500 text-xl bg-yellow-50 px-3 py-1 rounded-full shrink-0">
               <Star className="w-6 h-6 fill-current inline-block" /> {score}/{TOTAL}
             </div>
           </div>
-          <div className="flex-1 relative flex flex-col items-center w-full bg-white sm:rounded-t-3xl shadow-lg p-4">
+          <div className="flex-1 relative flex flex-col items-center w-full bg-white sm:rounded-t-3xl shadow-lg px-2.5 pt-1.5 pb-2.5">
             {phase === 'countdown' && (
               <div className="fixed inset-0 bg-white/80 backdrop-blur-sm z-[60] flex flex-col items-center justify-center">
                 <div key={countdown} className="text-8xl sm:text-9xl md:text-[200px] font-extrabold text-orange-500 animate-in zoom-in duration-300">
@@ -4665,15 +4665,15 @@
               </div>
             )}
             <div className="w-full max-w-md">
-              <div className="flex justify-between items-center mt-2 mb-1">
+              <div className="flex justify-between items-center mt-1 mb-1">
                 <span className={`font-extrabold ${theme.text}`}>{Math.min(index + 1, TOTAL)} / {TOTAL}問目</span>
                 <span className="font-bold text-gray-500 text-sm">ステップ {Math.min(step + 1, steps.length)} / {steps.length}</span>
               </div>
-              <div className="w-full h-4 bg-gray-100 rounded-full overflow-hidden border border-gray-200">
+              <div className="w-full h-3 bg-gray-100 rounded-full overflow-hidden border border-gray-200">
                 <div className="h-full bg-green-400 transition-all duration-300" style={{ width: `${(results.length / TOTAL) * 100}%` }}></div>
               </div>
             </div>
-            <div className="relative flex flex-col items-center mt-6 w-full max-w-md">
+            <div className="relative flex flex-col items-center mt-2 w-full max-w-md">
               {stepStatus === 'correct' && (
                 <div className="absolute -top-4 left-1/2 -translate-x-1/2 z-30 animate-in zoom-in duration-200 pointer-events-none">
                   <Circle className="w-28 h-28 md:w-36 md:h-36 text-green-500/80 inline-block" strokeWidth={3} />
@@ -4684,10 +4684,10 @@
                   <X className="w-28 h-28 md:w-36 md:h-36 text-red-500/80 inline-block" strokeWidth={3} />
                 </div>
               )}
-              <div className="text-5xl md:text-6xl font-bold text-center tracking-widest">{problem ? config.equationOf(problem) : ''}</div>
-              <div className="mt-5 flex justify-center min-h-[64px]">{curStep ? curStep.figure : null}</div>
-              <p className="mt-4 text-2xl md:text-3xl font-extrabold text-gray-800 text-center">{curStep ? curStep.prompt : ''}</p>
-              <div className={`mt-4 w-36 h-24 rounded-2xl flex items-center justify-center text-5xl font-bold border-4 ${stepStatus === 'wrong' ? 'bg-red-50 border-red-400 text-red-500' : stepStatus === 'correct' ? 'bg-green-50 border-green-400 text-green-600' : 'bg-gray-100 border-orange-400'}`}>
+              <div className="text-4xl md:text-5xl font-bold text-center tracking-widest">{problem ? config.equationOf(problem) : ''}</div>
+              <div className="mt-2 flex justify-center min-h-[64px]">{curStep ? curStep.figure : null}</div>
+              <p className="mt-2 text-xl md:text-2xl font-extrabold text-gray-800 text-center">{curStep ? curStep.prompt : ''}</p>
+              <div className={`mt-2 w-36 h-[72px] rounded-2xl flex items-center justify-center text-5xl font-bold border-4 ${stepStatus === 'wrong' ? 'bg-red-50 border-red-400 text-red-500' : stepStatus === 'correct' ? 'bg-green-50 border-green-400 text-green-600' : 'bg-gray-100 border-orange-400'}`}>
                 {input || '?'}
               </div>
               {stepStatus === 'wrong' && curStep && (
@@ -4697,7 +4697,7 @@
                 </div>
               )}
             </div>
-            <div className="mt-6 pb-8 w-full flex justify-center">
+            <div className="mt-2 pb-2 w-full flex justify-center">
               <StepNumPad onDigit={handleInput} onDelete={handleDelete} disabled={phase !== 'playing' || stepStatus !== 'idle'} />
             </div>
           </div>
@@ -4954,7 +4954,7 @@
 
       return (
         <div className={`flex flex-col min-h-screen ${theme.bg} font-sans`}>
-          <div className="flex flex-wrap justify-between items-center p-2 sm:p-4 bg-white shadow-sm sticky top-0 z-[100] shrink-0">
+          <div className="flex flex-wrap justify-between items-center p-2 sm:p-3 bg-white shadow-sm sticky top-0 z-[100] shrink-0">
             <button onClick={() => setView('level')} className="flex items-center gap-2 text-gray-500 hover:text-gray-800 font-bold px-2 sm:px-4 py-2 rounded-lg hover:bg-gray-100 transition-colors shrink-0">
               <ArrowLeft className="w-5 h-5 inline-block" /> <span>もどる</span>
             </button>
@@ -4963,7 +4963,7 @@
               <Star className="w-6 h-6 fill-current inline-block" /> {score}/{TOTAL}
             </div>
           </div>
-          <div className="flex-1 relative flex flex-col items-center w-full bg-white sm:rounded-t-3xl shadow-lg p-4">
+          <div className="flex-1 relative flex flex-col items-center w-full bg-white sm:rounded-t-3xl shadow-lg p-3">
             {phase === 'countdown' && (
               <div className="fixed inset-0 bg-white/80 backdrop-blur-sm z-[60] flex flex-col items-center justify-center">
                 <div key={countdown} className="text-8xl sm:text-9xl md:text-[200px] font-extrabold text-orange-500 animate-in zoom-in duration-300">
@@ -4973,14 +4973,14 @@
               </div>
             )}
             <div className="w-full max-w-md">
-              <div className="flex justify-between items-center mt-2 mb-1">
+              <div className="flex justify-between items-center mt-1 mb-1">
                 <span className={`font-extrabold ${theme.text}`}>{Math.min(index + 1, TOTAL)} / {TOTAL}問目</span>
               </div>
               <div className="w-full h-4 bg-gray-100 rounded-full overflow-hidden border border-gray-200">
                 <div className="h-full bg-green-400 transition-all duration-300" style={{ width: `${(results.length / TOTAL) * 100}%` }}></div>
               </div>
             </div>
-            <div ref={wrapRef} className="relative mt-6 w-full max-w-md">
+            <div ref={wrapRef} className="relative mt-3 w-full max-w-md">
               {status === 'correct' && (
                 <div className="absolute -top-6 left-1/2 -translate-x-1/2 z-30 animate-in zoom-in duration-200 pointer-events-none">
                   <Circle className="w-28 h-28 md:w-36 md:h-36 text-green-500/80 inline-block" strokeWidth={3} />
@@ -5043,7 +5043,7 @@
                 </div>
               )}
             </div>
-            <div className="mt-6 pb-8 w-full flex justify-center">
+            <div className="mt-3 pb-3 w-full flex justify-center">
               <StepNumPad onDigit={handleInput} onDelete={handleDelete} disabled={phase !== 'playing' || status !== 'idle'} />
             </div>
           </div>
@@ -5288,7 +5288,7 @@
 
       return (
         <div className={`flex flex-col min-h-screen ${theme.bg} font-sans`}>
-          <div className="flex flex-wrap justify-between items-center p-2 sm:p-4 bg-white shadow-sm sticky top-0 z-[100] shrink-0">
+          <div className="flex flex-wrap justify-between items-center p-2 sm:p-3 bg-white shadow-sm sticky top-0 z-[100] shrink-0">
             <button onClick={() => setView('level')} className="flex items-center gap-2 text-gray-500 hover:text-gray-800 font-bold px-2 sm:px-4 py-2 rounded-lg hover:bg-gray-100 transition-colors shrink-0">
               <ArrowLeft className="w-5 h-5 inline-block" /> <span>もどる</span>
             </button>
@@ -5300,7 +5300,7 @@
               </div>
             </div>
           </div>
-          <div className="flex-1 relative flex flex-col items-center w-full bg-white sm:rounded-t-3xl shadow-lg p-4">
+          <div className="flex-1 relative flex flex-col items-center w-full bg-white sm:rounded-t-3xl shadow-lg p-3">
             {phase === 'countdown' && (
               <div className="fixed inset-0 bg-white/80 backdrop-blur-sm z-[60] flex flex-col items-center justify-center">
                 <div key={countdown} className="text-8xl sm:text-9xl md:text-[200px] font-extrabold text-orange-500 animate-in zoom-in duration-300">
@@ -5309,7 +5309,7 @@
                 <div className="text-xl sm:text-2xl md:text-3xl mt-4 sm:mt-8 font-bold text-gray-600 animate-pulse">じゅんびは いいかな？</div>
               </div>
             )}
-            <div className="relative flex flex-col items-center mt-8 w-full max-w-md">
+            <div className="relative flex flex-col items-center mt-4 w-full max-w-md">
               {status === 'correct' && (
                 <div className="absolute -top-4 left-1/2 -translate-x-1/2 z-30 animate-in zoom-in duration-200 pointer-events-none">
                   <Circle className="w-28 h-28 md:w-36 md:h-36 text-green-500/80 inline-block" strokeWidth={3} />
@@ -5326,9 +5326,9 @@
               </div>
               {mode === 'count20' && <p className="mt-4 font-extrabold text-red-600">{Math.min(results.length + 1, TOTAL_COUNT)} / {TOTAL_COUNT}問目</p>}
             </div>
-            <div className="mt-8 pb-8 w-full max-w-md grid grid-cols-3 gap-2 sm:gap-3 md:gap-4 px-1 sm:px-2">
+            <div className="mt-4 pb-4 w-full max-w-md grid grid-cols-3 gap-2 sm:gap-2.5 md:gap-3 px-1 sm:px-2">
               {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
-                <button key={num} onClick={() => judge(num)} disabled={phase !== 'playing' || status !== 'idle'} className={`bg-white text-xl sm:text-3xl md:text-4xl font-bold text-gray-700 py-3 sm:py-5 md:py-6 rounded-xl sm:rounded-2xl transition-all ${phase !== 'playing' || status !== 'idle' ? 'opacity-50 cursor-not-allowed' : 'shadow-[0_4px_0_#e5e7eb] active:shadow-[0_0px_0_#e5e7eb] active:translate-y-[4px]'}`}>{num}</button>
+                <button key={num} onClick={() => judge(num)} disabled={phase !== 'playing' || status !== 'idle'} className={`bg-white text-xl sm:text-3xl md:text-4xl font-bold text-gray-700 py-1.5 sm:py-3 md:py-3.5 rounded-xl sm:rounded-2xl transition-all ${phase !== 'playing' || status !== 'idle' ? 'opacity-50 cursor-not-allowed' : 'shadow-[0_4px_0_#e5e7eb] active:shadow-[0_0px_0_#e5e7eb] active:translate-y-[4px]'}`}>{num}</button>
               ))}
             </div>
           </div>
@@ -5680,7 +5680,7 @@
 
       return (
         <div className={`flex flex-col min-h-screen ${theme.bg} font-sans`}>
-          <div className="flex flex-wrap justify-between items-center p-2 sm:p-4 bg-white shadow-sm sticky top-0 z-[100] shrink-0">
+          <div className="flex flex-wrap justify-between items-center p-2 sm:p-3 bg-white shadow-sm sticky top-0 z-[100] shrink-0">
             <button onClick={() => setView('level')} className="flex items-center gap-2 text-gray-500 hover:text-gray-800 font-bold px-2 sm:px-4 py-2 rounded-lg hover:bg-gray-100 transition-colors shrink-0">
               <ArrowLeft className="w-5 h-5 inline-block" /> <span>もどる</span>
             </button>
@@ -5695,7 +5695,7 @@
             </div>
           </div>
 
-          <div className="flex-1 relative flex flex-col items-center w-full bg-white sm:rounded-t-3xl shadow-lg p-4">
+          <div className="flex-1 relative flex flex-col items-center w-full bg-white sm:rounded-t-3xl shadow-lg p-3">
             {phase === 'countdown' && (
               <div className="fixed inset-0 bg-white/80 backdrop-blur-sm z-[60] flex flex-col items-center justify-center">
                 <div key={countdown} className="text-8xl sm:text-9xl md:text-[200px] font-extrabold text-orange-500 animate-in zoom-in duration-300">
@@ -5705,18 +5705,18 @@
               </div>
             )}
             <div className={`w-full ${stage === 'table' ? 'max-w-4xl' : 'max-w-md'}`}>
-              <div className="flex justify-between items-center mt-2 mb-1">
+              <div className="flex justify-between items-center mt-1 mb-1">
                 <span className="font-extrabold text-green-700">{Math.min(index + 1, queue.length)} / {queue.length}問目</span>
                 <span className="font-bold text-gray-500 text-sm">まちがい {wrongCount}問</span>
               </div>
-              <div className="w-full h-4 bg-gray-100 rounded-full overflow-hidden border border-gray-200">
+              <div className="w-full h-3 bg-gray-100 rounded-full overflow-hidden border border-gray-200">
                 <div className="h-full bg-green-400 transition-all duration-300" style={{ width: `${queue.length ? (results.length / queue.length) * 100 : 0}%` }}></div>
               </div>
             </div>
 
             <div className={stage === 'table' ? 'w-full max-w-4xl flex flex-col lg:flex-row items-center lg:items-start justify-center gap-4 lg:gap-8' : 'flex flex-col items-center'}>
             <div className="flex flex-col items-center w-full max-w-md shrink-0">
-            <div className={`relative flex flex-col items-center ${stage === 'table' ? 'mt-4 lg:mt-8' : 'mt-8'}`}>
+            <div className={`relative flex flex-col items-center ${stage === 'table' ? 'mt-3 lg:mt-4' : 'mt-3'}`}>
               {status === 'correct' && (
                 <div className="absolute top-0 left-1/2 -translate-x-1/2 z-30 animate-in zoom-in duration-200 pointer-events-none">
                   <Circle className="w-32 h-32 md:w-48 md:h-48 text-green-500/80 inline-block" strokeWidth={3} />
@@ -5727,10 +5727,10 @@
                   <X className="w-32 h-32 md:w-48 md:h-48 text-red-500/80 inline-block" strokeWidth={3} />
                 </div>
               )}
-              <div className="text-6xl md:text-8xl font-bold text-center tracking-widest">
+              <div className="text-5xl md:text-7xl font-bold text-center tracking-widest">
                 {problem ? `${problem.n1} × ${problem.n2} =` : ''}
               </div>
-              <div className={`mt-6 w-40 h-28 rounded-2xl flex items-center justify-center text-6xl font-bold border-4 ${status === 'wrong' ? 'bg-red-50 border-red-400 text-red-500' : status === 'correct' ? 'bg-green-50 border-green-400 text-green-600' : 'bg-gray-100 border-orange-400'}`}>
+              <div className={`mt-3 w-40 h-20 rounded-2xl flex items-center justify-center text-6xl font-bold border-4 ${status === 'wrong' ? 'bg-red-50 border-red-400 text-red-500' : status === 'correct' ? 'bg-green-50 border-green-400 text-green-600' : 'bg-gray-100 border-orange-400'}`}>
                 {input || '?'}
               </div>
               {status === 'wrong' && problem && (
@@ -5747,14 +5747,14 @@
                 <KukuTable problem={problem} />
               </div>
             )}
-            <div className={`w-full max-w-md flex flex-col gap-2 sm:gap-3 md:gap-4 px-1 sm:px-2 pb-8 ${stage === 'table' ? 'mt-4 lg:mt-8' : 'mt-8'}`}>
-              <div className="grid grid-cols-3 gap-2 sm:gap-3 md:gap-4">
+            <div className={`w-full max-w-md flex flex-col gap-2 sm:gap-2.5 md:gap-3 px-1 sm:px-2 pb-3 ${stage === 'table' ? 'mt-3 lg:mt-4' : 'mt-3'}`}>
+              <div className="grid grid-cols-3 gap-2 sm:gap-2.5 md:gap-3">
                 {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
                   <button
                     key={num}
                     onClick={() => handleInput(num.toString())}
                     disabled={phase !== 'playing' || status !== 'idle'}
-                    className={`bg-white text-3xl md:text-4xl font-bold text-gray-700 py-5 md:py-6 rounded-2xl transition-all ${phase !== 'playing' || status !== 'idle' ? 'opacity-50 cursor-not-allowed' : 'shadow-[0_4px_0_#e5e7eb] active:shadow-[0_0px_0_#e5e7eb] active:translate-y-[4px]'}`}
+                    className={`bg-white text-3xl md:text-4xl font-bold text-gray-700 py-3 md:py-4 rounded-2xl transition-all ${phase !== 'playing' || status !== 'idle' ? 'opacity-50 cursor-not-allowed' : 'shadow-[0_4px_0_#e5e7eb] active:shadow-[0_0px_0_#e5e7eb] active:translate-y-[4px]'}`}
                   >
                     {num}
                   </button>
@@ -5762,14 +5762,14 @@
                 <button
                   onClick={handleDelete}
                   disabled={phase !== 'playing' || status !== 'idle'}
-                  className={`bg-gray-200 text-xl md:text-2xl font-bold text-gray-700 py-5 md:py-6 rounded-2xl transition-all ${phase !== 'playing' || status !== 'idle' ? 'opacity-50 cursor-not-allowed' : 'shadow-[0_4px_0_#d1d5db] active:shadow-[0_0px_0_#d1d5db] active:translate-y-[4px]'}`}
+                  className={`bg-gray-200 text-xl md:text-2xl font-bold text-gray-700 py-3 md:py-4 rounded-2xl transition-all ${phase !== 'playing' || status !== 'idle' ? 'opacity-50 cursor-not-allowed' : 'shadow-[0_4px_0_#d1d5db] active:shadow-[0_0px_0_#d1d5db] active:translate-y-[4px]'}`}
                 >
                   けす
                 </button>
                 <button
                   onClick={() => handleInput('0')}
                   disabled={phase !== 'playing' || status !== 'idle'}
-                  className={`bg-white text-3xl md:text-4xl font-bold text-gray-700 py-5 md:py-6 rounded-2xl transition-all ${phase !== 'playing' || status !== 'idle' ? 'opacity-50 cursor-not-allowed' : 'shadow-[0_4px_0_#e5e7eb] active:shadow-[0_0px_0_#e5e7eb] active:translate-y-[4px]'}`}
+                  className={`bg-white text-3xl md:text-4xl font-bold text-gray-700 py-3 md:py-4 rounded-2xl transition-all ${phase !== 'playing' || status !== 'idle' ? 'opacity-50 cursor-not-allowed' : 'shadow-[0_4px_0_#e5e7eb] active:shadow-[0_0px_0_#e5e7eb] active:translate-y-[4px]'}`}
                 >
                   0
                 </button>
